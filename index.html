@@ -3,316 +3,341 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="吊裝進度">
     <title>帷幕單元吊裝進度回報與週統計系統</title>
     <!-- 引入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 Google Fonts (Noto Sans TC 與 Inter) -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Google Fonts Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
     <!-- 引入 FontAwesome 圖示 -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* 自訂捲軸樣式 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* 消除手機輸入數字框的上下箭頭 */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
         /* 優化手機觸控點擊反應，消除 300ms 延遲與反白閃爍 */
         button, input, textarea {
             touch-action: manipulation;
             -webkit-tap-highlight-color: transparent;
         }
+        /* 白板畫布禁止觸控捲動，確保手機與 Apple Pencil 塗鴉流暢 */
+        #whiteboardCanvas {
+            touch-action: none;
+        }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-800 antialiased min-h-screen pb-16 select-none">
 
-    <!-- 頂部導覽列 -->
-    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
-        <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-inner shrink-0">
+    <!-- 頂部導覽列與總計儀表板 -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-col gap-3">
+            <!-- 第一排：標題與連線狀態 -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                    <div class="bg-blue-600 p-2 rounded-xl shadow-inner">
                         <i class="fa-solid fa-building text-lg text-white"></i>
                     </div>
                     <div>
-                        <h1 class="text-lg sm:text-xl font-bold tracking-wide">單元吊裝進度回報系統</h1>
-                        <div class="flex items-center space-x-2 mt-0.5">
-                            <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                            <p id="syncStatusText" class="text-xs text-slate-300">雲端連線中...</p>
-                        </div>
+                        <h1 class="text-base sm:text-lg font-bold tracking-wide leading-tight">單元吊裝進度回報系統</h1>
+                        <p class="text-[11px] sm:text-xs text-slate-400">快速生成回報文字 • 日週月報 • 塗鴉白板</p>
                     </div>
                 </div>
-                <!-- 手機版右側顯示整棟總累計 -->
-                <div class="text-right md:hidden">
-                    <div class="text-[11px] text-slate-400">整棟總累計 / 總數</div>
-                    <div id="headerTotalCountMobile" class="text-base font-bold text-emerald-400">1,842 <span class="text-[11px] font-normal text-slate-300">/ 2,707 樘</span></div>
+                
+                <!-- 雲端連線狀態指示燈 -->
+                <div id="syncStatusBadge" class="flex items-center space-x-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+                    <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="syncStatusText" class="text-slate-300 font-medium">初始化連線中...</span>
                 </div>
             </div>
 
-            <!-- 數據總覽資訊框：包含本日、昨日、本週、上週與整棟總累計 -->
-            <div class="flex flex-wrap items-center justify-between md:justify-end gap-2 bg-slate-800/90 border border-slate-700/80 rounded-xl px-3 py-2">
-                <div class="grid grid-cols-4 gap-2 sm:gap-3 text-center flex-1 md:flex-initial">
-                    <div class="px-1.5">
-                        <div class="text-[10px] sm:text-[11px] text-slate-400">本日完成</div>
-                        <div id="headerTodayCount" class="text-xs sm:text-sm font-bold text-sky-300 mt-0.5">0 <span class="text-[10px] font-normal">樘</span></div>
+            <!-- 第二排：五大核心數據總覽看板 (整棟累計 + 本日/昨日/本週/上週) -->
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                <!-- 整棟總累計 / 總數 (手機佔滿兩欄，桌面佔兩欄) -->
+                <div class="col-span-2 bg-slate-800/95 px-3 py-2 rounded-xl border border-slate-700/90 flex items-center justify-between">
+                    <div>
+                        <div class="text-[11px] text-slate-400">整棟總累計 / 總數</div>
+                        <div id="headerTotalCount" class="text-base sm:text-lg font-bold text-emerald-400 leading-tight mt-0.5">
+                            1,842 <span class="text-xs font-normal text-slate-300">/ 2,707 樘</span>
+                        </div>
                     </div>
-                    <div class="px-1.5 border-l border-slate-700">
-                        <div class="text-[10px] sm:text-[11px] text-slate-400">昨日完成</div>
-                        <div id="headerYesterdayCount" class="text-xs sm:text-sm font-bold text-cyan-300 mt-0.5">0 <span class="text-[10px] font-normal">樘</span></div>
-                    </div>
-                    <div class="px-1.5 border-l border-slate-700">
-                        <div class="text-[10px] sm:text-[11px] text-slate-400">本週累計</div>
-                        <div id="headerThisWeekCount" class="text-xs sm:text-sm font-bold text-indigo-300 mt-0.5">0 <span class="text-[10px] font-normal">樘</span></div>
-                    </div>
-                    <div class="px-1.5 border-l border-slate-700">
-                        <div class="text-[10px] sm:text-[11px] text-slate-400">上週完成</div>
-                        <div id="headerLastWeekCount" class="text-xs sm:text-sm font-bold text-purple-300 mt-0.5">0 <span class="text-[10px] font-normal">樘</span></div>
-                    </div>
+                    <span id="headerPercentBadge" class="text-xs font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-lg border border-emerald-500/30">68.0%</span>
                 </div>
-                <!-- 桌面版右側顯示整棟總累計 -->
-                <div class="hidden md:block text-right pl-3 ml-1 border-l border-slate-700">
-                    <div class="text-[11px] text-slate-400">整棟總累計 / 總數</div>
-                    <div id="headerTotalCount" class="text-lg font-bold text-emerald-400 leading-tight">1,842 <span class="text-xs font-normal text-slate-300">/ 2,707 樘</span></div>
+
+                <!-- 本日完成數量 -->
+                <div class="bg-slate-800/80 px-2.5 py-2 rounded-xl border border-slate-700/70">
+                    <div class="text-[11px] text-slate-400 truncate">本日完成</div>
+                    <div id="headerTodayCount" class="text-sm sm:text-base font-bold text-sky-400 leading-tight mt-0.5">0 <span class="text-[11px] font-normal text-slate-400">樘</span></div>
                 </div>
+
+                <!-- 昨日完成數量 -->
+                <div class="bg-slate-800/80 px-2.5 py-2 rounded-xl border border-slate-700/70">
+                    <div class="text-[11px] text-slate-400 truncate">昨日完成</div>
+                    <div id="headerYesterdayCount" class="text-sm sm:text-base font-bold text-indigo-300 leading-tight mt-0.5">0 <span class="text-[11px] font-normal text-slate-400">樘</span></div>
+                </div>
+
+                <!-- 本週目前累計完成數量 -->
+                <div class="bg-slate-800/80 px-2.5 py-2 rounded-xl border border-slate-700/70">
+                    <div class="text-[11px] text-slate-400 truncate">本週目前累計</div>
+                    <div id="headerThisWeekCount" class="text-sm sm:text-base font-bold text-amber-400 leading-tight mt-0.5">0 <span class="text-[11px] font-normal text-slate-400">樘</span></div>
+                </div>
+
+                <!-- 上週完成數量 -->
+                <div class="bg-slate-800/80 px-2.5 py-2 rounded-xl border border-slate-700/70">
+                    <div class="text-[11px] text-slate-400 truncate">上週完成</div>
+                    <div id="headerLastWeekCount" class="text-sm sm:text-base font-bold text-purple-300 leading-tight mt-0.5">0 <span class="text-[11px] font-normal text-slate-400">樘</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 分頁切換列：吊裝進度回報 vs 共用塗鴉白板 -->
+        <div class="bg-slate-800 border-t border-slate-700/80">
+            <div class="max-w-5xl mx-auto px-4 flex space-x-2 py-2">
+                <button type="button" id="tabBtnProgress" onclick="switchMainTab('progress')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-clipboard-check"></i>
+                    <span>吊裝進度回報</span>
+                </button>
+                <button type="button" id="tabBtnWhiteboard" onclick="switchMainTab('whiteboard')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-pen-nib"></i>
+                    <span>共用塗鴉白板</span>
+                    <span id="wbStrokeBadge" class="ml-1.5 text-[10px] bg-slate-900/70 text-amber-300 px-1.5 py-0.5 rounded-full">0 筆</span>
+                </button>
             </div>
         </div>
     </header>
 
-    <!-- 主內容區 -->
-    <main class="max-w-5xl mx-auto px-4 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- 主內容區：分頁 1 - 吊裝進度回報 -->
+    <main id="tabPanelProgress" class="max-w-5xl mx-auto px-4 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         <!-- 左側/上方：輸入與點選操作區 (佔 7 欄) -->
-        <div class="lg:col-span-7 space-y-6">
+        <div class="lg:col-span-7 space-y-5">
             
-            <!-- 1. 選擇樓層卡片 -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                <div class="flex justify-between items-center mb-3">
-                    <h2 class="text-base font-bold text-slate-800 flex items-center">
-                        <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs mr-2">1</span>
-                        選擇樓層
-                    </h2>
-                    <span id="selectedFloorBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-200">
-                        目前選擇：18F
-                    </span>
+            <!-- 1. 施工日期與基準設定 -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <label for="workDate" class="text-sm font-bold text-slate-700 flex items-center">
+                        <i class="fa-regular fa-calendar-check text-blue-600 mr-2"></i>施工日期 (依此歸納日/週/月報)
+                    </label>
+                    <button type="button" onclick="toggleBaselineModal()" class="text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 rounded-lg transition">
+                        <i class="fa-solid fa-sliders mr-1"></i>歷史基準值校正
+                    </button>
                 </div>
-                
+                <input type="date" id="workDate" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block p-2.5 font-medium">
+            </section>
+
+            <!-- 2. 樓層選擇 (1~27F, R1~R3F，含各層已完成/總數) -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm font-bold text-slate-700 flex items-center">
+                        <i class="fa-solid fa-layer-group text-blue-600 mr-2"></i>1. 選擇樓層
+                    </h2>
+                    <span id="selectedFloorBadge" class="text-xs font-semibold bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full">目前：18F (已完成 82 / 94 樘)</span>
+                </div>
                 <!-- 樓層按鈕網格 -->
-                <div id="floorGrid" class="grid grid-cols-5 sm:grid-cols-6 gap-2 max-h-60 overflow-y-auto p-1">
+                <div id="floorGrid" class="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-64 overflow-y-auto pr-1">
                     <!-- 由 JS 動態生成 1F~27F, R1F~R3F -->
                 </div>
             </section>
 
-            <!-- 2. 選擇方向與工項卡片 -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+            <!-- 3. 方向與工項選擇 -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-5">
                 <!-- 方向選擇 -->
                 <div>
-                    <h2 class="text-base font-bold text-slate-800 flex items-center mb-3">
-                        <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs mr-2">2</span>
-                        選擇方向
+                    <h2 class="text-sm font-bold text-slate-700 mb-2.5 flex items-center">
+                        <i class="fa-regular fa-compass text-blue-600 mr-2"></i>2. 選擇方向
                     </h2>
-                    <div id="directionGroup" class="grid grid-cols-4 gap-3">
-                        <!-- 由 JS 動態生成 東、西、南、北 -->
+                    <div id="directionGrid" class="grid grid-cols-4 gap-2.5">
+                        <!-- 由 JS 動態生成 東向, 西向, 南向, 北向 -->
                     </div>
                 </div>
 
-                <hr class="border-slate-100">
-
-                <!-- 工項選擇 -->
+                <!-- 工項類型選擇 -->
                 <div>
-                    <h2 class="text-base font-bold text-slate-800 flex items-center mb-3">
-                        <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs mr-2">3</span>
-                        選擇工項類型
+                    <h2 class="text-sm font-bold text-slate-700 mb-2.5 flex items-center">
+                        <i class="fa-solid fa-cubes text-blue-600 mr-2"></i>3. 選擇單元工項
                     </h2>
-                    <div id="typeGroup" class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    <div id="typeGrid" class="grid grid-cols-4 gap-2">
                         <!-- 由 JS 動態生成 P1, P2, P2前置, WW, P3, P4, P5 -->
                     </div>
                 </div>
-            </section>
 
-            <!-- 3. 數量與日期輸入卡片 -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                <h2 class="text-base font-bold text-slate-800 flex items-center mb-4">
-                    <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs mr-2">4</span>
-                    輸入完成數量與日期
-                </h2>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <!-- 施工日期 -->
-                    <div>
-                        <label for="recordDate" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">施工日期 (自動判定週別)</label>
-                        <input type="date" id="recordDate" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                <!-- 今天完成單元數量 -->
+                <div>
+                    <h2 class="text-sm font-bold text-slate-700 mb-2.5 flex items-center">
+                        <i class="fa-solid fa-hashtag text-blue-600 mr-2"></i>4. 今天完成單元數量
+                    </h2>
+                    <div class="flex items-center space-x-2">
+                        <button type="button" onclick="adjustQuantity(-1)" class="w-12 h-12 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 font-bold text-xl flex items-center justify-center transition border border-slate-300 shrink-0">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <input type="number" id="todayQtyInput" inputmode="numeric" pattern="[0-9]*" value="1" min="1" max="999" class="w-full h-12 text-center text-xl font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-900">
+                        <button type="button" onclick="adjustQuantity(1)" class="w-12 h-12 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 font-bold text-xl flex items-center justify-center transition border border-slate-300 shrink-0">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
                     </div>
-
-                    <!-- 今日完成數量 -->
-                    <div>
-                        <label for="todayCount" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">今日完成單元數量</label>
-                        <div class="flex items-center">
-                            <button type="button" onclick="adjustCount(-1)" class="w-12 h-12 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-l-xl border border-r-0 border-slate-300 flex items-center justify-center font-bold text-lg transition">
-                                <i class="fa-solid fa-minus text-sm"></i>
-                            </button>
-                            <input type="number" inputmode="numeric" pattern="[0-9]*" id="todayCount" value="1" min="1" class="w-full h-12 text-center bg-white border border-slate-300 text-slate-900 font-bold text-xl focus:outline-none focus:ring-2 focus:ring-blue-500 z-10">
-                            <button type="button" onclick="adjustCount(1)" class="w-12 h-12 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-r-xl border border-l-0 border-slate-300 flex items-center justify-center font-bold text-lg transition">
-                                <i class="fa-solid fa-plus text-sm"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 數據微調/校正折疊區 -->
-                <div class="mt-4 pt-3 border-t border-slate-100">
-                    <button type="button" onclick="toggleCalibration()" class="text-xs text-slate-500 hover:text-blue-600 flex items-center transition">
-                        <i class="fa-solid fa-sliders mr-1.5"></i> 歷史基準值校正 (若需微調各層或整棟累計可點此)
-                        <i id="calibChevron" class="fa-solid fa-chevron-down ml-1 text-[10px] transition-transform"></i>
-                    </button>
-                    <div id="calibrationPanel" class="hidden mt-3 p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-medium text-amber-900 mb-1">
-                                <span id="calibFloorName">18F</span> 歷史基準值 (不含明細紀錄)
-                            </label>
-                            <input type="number" id="baseFloorInput" value="0" onchange="updateBaseStats()" class="w-full px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-sm font-semibold text-slate-800">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-amber-900 mb-1">
-                                整棟既有累計總數 (不含本次)
-                            </label>
-                            <input type="number" id="baseBuildingInput" min="0" value="0" onchange="updateBaseStats()" class="w-full px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-sm font-semibold text-slate-800">
-                        </div>
+                    <!-- 快捷數量按鈕 -->
+                    <div class="flex flex-wrap gap-2 mt-2.5">
+                        <span class="text-xs text-slate-400 self-center mr-1">快捷數量：</span>
+                        <button type="button" onclick="setQuantity(1)" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg transition">+1</button>
+                        <button type="button" onclick="setQuantity(2)" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg transition">+2</button>
+                        <button type="button" onclick="setQuantity(3)" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg transition">+3</button>
+                        <button type="button" onclick="setQuantity(5)" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg transition">+5</button>
+                        <button type="button" onclick="setQuantity(6)" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg transition">+6</button>
+                        <button type="button" onclick="setQuantity(10)" class="px-3.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg transition">+10</button>
                     </div>
                 </div>
             </section>
         </div>
 
-        <!-- 右側/下方：即時文字預覽、複製與本週統計 (佔 5 欄) -->
-        <div class="lg:col-span-5 space-y-6">
+        <!-- 右側/下方：即時預覽複製與日/週/月統計 (佔 5 欄) -->
+        <div class="lg:col-span-5 space-y-5">
             
-            <!-- 即時生成與一鍵複製卡片 -->
-            <section class="bg-gradient-to-br from-slate-800 to-slate-900 text-white rounded-2xl shadow-lg p-5 relative overflow-hidden">
-                <div class="flex justify-between items-center mb-3">
-                    <span class="text-xs font-semibold uppercase tracking-wider text-blue-300 flex items-center">
-                        <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> 自動生成回報文字
-                    </span>
-                    <span class="text-[11px] bg-slate-700/80 text-slate-300 px-2 py-0.5 rounded">格式：今日 / 本層累計 / 整棟累計</span>
+            <!-- 5. 即時生成文字與一鍵複製區 -->
+            <section class="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl shadow-md p-5 text-white">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-blue-200">即時回報文字預覽</span>
+                    <span class="text-xs bg-white/20 px-2 py-0.5 rounded-md">今日 / 本層 / 整棟</span>
                 </div>
-
-                <!-- 生成文字顯示框 -->
-                <div class="bg-slate-950/60 border border-slate-700/80 rounded-xl p-4 mb-4">
-                    <textarea id="generatedText" rows="2" readonly class="w-full bg-transparent text-lg sm:text-xl font-bold text-amber-300 focus:outline-none resize-none leading-relaxed select-text"></textarea>
+                
+                <!-- 預覽框 -->
+                <div class="bg-slate-900/40 backdrop-blur-sm border border-white/20 rounded-xl p-4 mb-4">
+                    <p id="previewText" class="text-lg sm:text-xl font-bold tracking-wide text-center break-all select-all">
+                        18F東向P2單元吊裝(1/83/1843)
+                    </p>
                 </div>
 
                 <!-- 數據拆解提示 -->
-                <div class="grid grid-cols-3 gap-2 text-center bg-slate-800/80 rounded-xl p-2.5 mb-4 border border-slate-700/50">
+                <div class="grid grid-cols-3 gap-2 text-center text-xs bg-white/10 rounded-xl p-2.5 mb-4">
                     <div>
-                        <div class="text-[11px] text-slate-400">今日完成</div>
-                        <div id="previewToday" class="text-base font-bold text-white">0</div>
+                        <div class="text-blue-200">今天完成</div>
+                        <div id="statTodayPreview" class="font-bold text-base mt-0.5">1</div>
                     </div>
-                    <div class="border-x border-slate-700">
-                        <div class="text-[11px] text-slate-400"><span id="previewFloorLabel">18F</span> 累計 / 總數</div>
-                        <div id="previewFloorTotal" class="text-base font-bold text-blue-400">0 / 94</div>
+                    <div class="border-x border-white/15">
+                        <div class="text-blue-200">本層累計/總數</div>
+                        <div id="statFloorPreview" class="font-bold text-base mt-0.5">83 / 94</div>
                     </div>
                     <div>
-                        <div class="text-[11px] text-slate-400">整棟累計</div>
-                        <div id="previewBuildingTotal" class="text-base font-bold text-emerald-400">0</div>
+                        <div class="text-blue-200">整棟累計/總數</div>
+                        <div id="statBuildingPreview" class="font-bold text-base mt-0.5">1,843 / 2,707</div>
                     </div>
                 </div>
 
-                <!-- 操作按鈕組 -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button type="button" onclick="copyReportText()" class="w-full py-3 px-4 bg-slate-700 hover:bg-slate-600 active:bg-slate-500 text-white font-semibold rounded-xl shadow transition flex items-center justify-center space-x-2">
-                        <i class="fa-regular fa-copy"></i>
-                        <span>僅複製文字</span>
+                <!-- 主要操作按鈕 -->
+                <div class="space-y-2.5">
+                    <button type="button" onclick="recordAndCopy()" class="w-full py-3.5 px-4 bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-extrabold text-base rounded-xl shadow-lg transition flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-check-circle text-lg"></i>
+                        <span>記錄進度並複製文字</span>
                     </button>
-                    <button type="button" onclick="recordAndCopy()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold rounded-xl shadow-md shadow-blue-900/40 transition flex items-center justify-center space-x-2">
-                        <i class="fa-solid fa-check-double"></i>
-                        <span>記錄進度並複製</span>
+                    
+                    <button type="button" onclick="copyPreviewOnly()" class="w-full py-2.5 px-4 bg-white/15 hover:bg-white/25 active:bg-white/30 text-white font-semibold text-sm rounded-xl transition flex items-center justify-center space-x-2">
+                        <i class="fa-regular fa-copy"></i>
+                        <span>僅複製上方文字 (不重複累加)</span>
                     </button>
                 </div>
             </section>
 
-            <!-- 本週施工統計卡片 (週日至週六) -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 mb-3">
-                    <div>
-                        <h2 class="text-base font-bold text-slate-800 flex items-center">
-                            <i class="fa-solid fa-calendar-week text-indigo-600 mr-2"></i>
-                            施工進度統計與報表
-                        </h2>
-                        <p id="weekRangeDisplay" class="text-xs text-slate-500 mt-0.5">週期：計算中...</p>
+            <!-- 6. 施工統計與報表複製區 (日報 / 昨日日報 / 週報 / 上週週報 / 月報) -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+                <div class="flex flex-col gap-2.5 mb-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-800 flex items-center">
+                                <i class="fa-solid fa-calendar-week text-indigo-600 mr-2"></i>施工進度統計
+                            </h2>
+                            <p id="weekRangeLabel" class="text-xs text-slate-500 mt-0.5">統計區間：載入中...</p>
+                        </div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onclick="copyDailySummary()" class="text-xs bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold px-2.5 py-1.5 rounded-lg border border-sky-200 transition flex items-center">
-                            <i class="fa-regular fa-clipboard mr-1"></i> 複製日報
+
+                    <!-- 五大報表一鍵複製按鈕列 -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        <button type="button" onclick="copyDailySummary()" class="text-xs font-semibold bg-sky-50 hover:bg-sky-100 active:bg-sky-200 text-sky-700 border border-sky-200 px-2.5 py-2 rounded-xl transition flex items-center justify-center space-x-1" title="複製選定施工日當天的日報">
+                            <i class="fa-regular fa-file-lines"></i>
+                            <span>複製日報</span>
                         </button>
-                        <button type="button" onclick="copyYesterdayDailySummary()" class="text-xs bg-cyan-50 hover:bg-cyan-100 text-cyan-700 font-semibold px-2.5 py-1.5 rounded-lg border border-cyan-200 transition flex items-center">
-                            <i class="fa-regular fa-clipboard mr-1"></i> 複製昨日日報
+                        <button type="button" onclick="copyYesterdaySummary()" class="text-xs font-semibold bg-cyan-50 hover:bg-cyan-100 active:bg-cyan-200 text-cyan-700 border border-cyan-200 px-2.5 py-2 rounded-xl transition flex items-center justify-center space-x-1" title="複製選定施工日前一天的昨日日報">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <span>複製昨日日報</span>
                         </button>
-                        <button type="button" onclick="copyWeeklySummary()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 rounded-lg border border-indigo-200 transition flex items-center">
-                            <i class="fa-regular fa-clipboard mr-1"></i> 複製週報
+                        <button type="button" onclick="copyWeeklySummary()" class="text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 text-indigo-700 border border-indigo-200 px-2.5 py-2 rounded-xl transition flex items-center justify-center space-x-1" title="複製當週(週日~週六)週報">
+                            <i class="fa-regular fa-clipboard"></i>
+                            <span>複製週報</span>
                         </button>
-                        <button type="button" onclick="copyLastWeekSummary()" class="text-xs bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold px-2.5 py-1.5 rounded-lg border border-purple-200 transition flex items-center">
-                            <i class="fa-regular fa-clipboard mr-1"></i> 複製上週週報
+                        <button type="button" onclick="copyLastWeeklySummary()" class="text-xs font-semibold bg-violet-50 hover:bg-violet-100 active:bg-violet-200 text-violet-700 border border-violet-200 px-2.5 py-2 rounded-xl transition flex items-center justify-center space-x-1" title="複製上週(上週日~上週六)週報">
+                            <i class="fa-solid fa-backward-step"></i>
+                            <span>複製上週週報</span>
                         </button>
-                        <button type="button" onclick="copyMonthlySummary()" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-2.5 py-1.5 rounded-lg border border-emerald-200 transition flex items-center">
-                            <i class="fa-regular fa-clipboard mr-1"></i> 複製月報
+                        <button type="button" onclick="copyMonthlySummary()" class="col-span-2 sm:col-span-2 text-xs font-semibold bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-200 px-2.5 py-2 rounded-xl transition flex items-center justify-center space-x-1" title="複製當月月報">
+                            <i class="fa-regular fa-calendar"></i>
+                            <span>複製月報</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- 週統計數據摘要卡 -->
+                <!-- 週數據摘要卡片 -->
                 <div class="grid grid-cols-2 gap-3 mb-4">
                     <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3">
-                        <div class="text-xs text-indigo-600 font-medium">本週完成小計</div>
-                        <div class="mt-1 flex items-baseline space-x-1">
-                            <span id="weeklySubtotal" class="text-2xl font-bold text-indigo-900">0</span>
-                            <span class="text-xs text-indigo-700">樘</span>
+                        <div class="text-xs text-indigo-600 font-medium">本週完成數量小計</div>
+                        <div class="text-2xl font-extrabold text-indigo-950 mt-1">
+                            <span id="weeklySubtotal">0</span> <span class="text-xs font-normal text-indigo-700">單元</span>
                         </div>
                     </div>
                     <div class="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3">
-                        <div class="text-xs text-emerald-600 font-medium">整棟累計 / 總數</div>
-                        <div class="mt-1 flex items-baseline space-x-1">
-                            <span id="weeklyCumulative" class="text-2xl font-bold text-emerald-900">0</span>
-                            <span class="text-xs text-emerald-700">/ 2,707 樘</span>
+                        <div class="text-xs text-emerald-700 font-medium">整棟累計完成 / 總數</div>
+                        <div class="text-lg sm:text-xl font-extrabold text-emerald-950 mt-1">
+                            <span id="weeklyBuildingTotal">1,842</span> <span class="text-xs font-normal text-emerald-700">/ 2,707 樘</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- 本週完成樓層標籤匯總 -->
+                <!-- 本週完成樓層標籤彙整 -->
                 <div class="mb-4">
-                    <div class="text-xs font-semibold text-slate-500 mb-1.5">本週施工樓層涵蓋：</div>
-                    <div id="weeklyFloorsBadges" class="flex flex-wrap gap-1.5 min-h-[28px]">
+                    <div class="text-xs font-semibold text-slate-600 mb-2">本週完成樓層分佈：</div>
+                    <div id="weeklyFloorsBadges" class="flex flex-wrap gap-1.5">
                         <span class="text-xs text-slate-400 italic">本週尚無施工紀錄</span>
                     </div>
                 </div>
 
                 <!-- 本週施工明細列表 -->
-                <div>
-                    <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
-                        <span class="text-xs font-semibold text-slate-500">本週明細紀錄 (週日~週六)</span>
-                        <div class="flex items-center space-x-3">
-                            <button type="button" onclick="exportBackupData()" class="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center">
-                                <i class="fa-solid fa-download mr-1"></i>匯出備份
+                <div class="border-t border-slate-100 pt-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-semibold text-slate-600">本週施工明細紀錄：</span>
+                        <div class="flex items-center space-x-2">
+                            <!-- 版本資料繼承與備份按鈕 -->
+                            <button type="button" onclick="exportBackupData()" class="text-[11px] font-medium text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition" title="下載 JSON 備份檔，方便更新程式版本時 100% 繼承資料">
+                                <i class="fa-solid fa-download mr-0.5"></i>匯出備份
                             </button>
-                            <button type="button" onclick="triggerImportBackup()" class="text-[11px] text-emerald-600 hover:text-emerald-800 font-semibold flex items-center">
-                                <i class="fa-solid fa-upload mr-1"></i>匯入舊版資料
+                            <button type="button" onclick="triggerImportBackup()" class="text-[11px] font-medium text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded transition" title="匯入舊版備份檔以繼承先前紀錄">
+                                <i class="fa-solid fa-upload mr-0.5"></i>匯入舊版資料
                             </button>
                             <input type="file" id="importBackupInput" accept=".json" class="hidden" onchange="handleImportBackup(event)">
-                            <button type="button" onclick="toggleConfirmReset()" id="resetTriggerBtn" class="text-[11px] text-rose-500 hover:text-rose-700 underline">
-                                恢復初始
-                            </button>
+                            <button type="button" onclick="toggleConfirmReset()" class="text-[11px] text-rose-500 hover:text-rose-700 underline ml-1">恢復初始數據</button>
                         </div>
                     </div>
 
-                    <!-- 內嵌式確認刪除提示框 (取代原生 confirm) -->
+                    <!-- 內嵌式重置確認框 (取代 confirm) -->
                     <div id="resetConfirmBox" class="hidden mb-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs">
-                        <p class="text-rose-800 font-semibold mb-2">確定要清空新增進度並恢復至初始數據 (1,842 / 2,707 樘) 嗎？</p>
+                        <p class="text-rose-800 font-semibold mb-2">確定要將系統恢復為最新初始數據（1,886 / 2,707 樘及本週、上週明細紀錄）嗎？</p>
                         <div class="flex space-x-2">
                             <button type="button" onclick="executeResetAll()" class="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg hover:bg-rose-700">確定恢復初始</button>
                             <button type="button" onclick="toggleConfirmReset()" class="px-3 py-1.5 bg-white text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50">取消</button>
@@ -327,108 +352,207 @@
         </div>
     </main>
 
-    <!-- 底部協作狀態與完整裝置識別碼 -->
-    <footer class="max-w-5xl mx-auto px-4 mt-8 text-center text-xs text-slate-400">
-        <div class="inline-flex flex-wrap items-center justify-center gap-2 bg-white/80 border border-slate-200 rounded-xl px-4 py-2">
-            <span><i class="fa-solid fa-cloud text-blue-500 mr-1"></i>多裝置即時雲端共同編輯</span>
-            <span class="text-slate-300">|</span>
-            <span class="break-all">裝置識別碼：<span id="displayUserId" class="font-mono text-slate-600 select-text">連線取得中...</span></span>
+    <!-- 主內容區：分頁 2 - 線上同步塗鴉白板 -->
+    <section id="tabPanelWhiteboard" class="hidden max-w-5xl mx-auto px-4 pt-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+            <!-- 白板標題與操作狀態 -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-chalkboard text-blue-600 mr-2"></i>
+                        工地共用塗鴉白板 (多裝置即時同步)
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">支援手指、滑鼠與 Apple Pencil / 觸控筆隨意草繪示意，筆畫將自動同步保存。</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="undoWhiteboardStroke()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs font-semibold rounded-xl border border-slate-300 transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>復原上一筆</span>
+                    </button>
+                    <button type="button" onclick="downloadWhiteboardImage()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-xl border border-emerald-200 transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-image"></i>
+                        <span>下載圖檔</span>
+                    </button>
+                    <button type="button" onclick="toggleConfirmClearWb()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-xl border border-rose-200 transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>清空畫布</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 內嵌式清空畫布確認框 -->
+            <div id="clearWbConfirmBox" class="hidden p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span class="text-rose-800 font-semibold">確定要清空整張共用白板嗎？（所有連線裝置的白板也會同步清空）</span>
+                <div class="flex space-x-2 shrink-0">
+                    <button type="button" onclick="executeClearWhiteboard()" class="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg hover:bg-rose-700">確定清空</button>
+                    <button type="button" onclick="toggleConfirmClearWb()" class="px-3 py-1.5 bg-white text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50">取消</button>
+                </div>
+            </div>
+
+            <!-- 畫筆工具列：顏色、筆刷粗細與觸控筆防誤觸 -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                <!-- 顏色與橡皮擦 -->
+                <div class="flex items-center space-x-2">
+                    <span class="text-xs font-semibold text-slate-500 mr-1">畫筆：</span>
+                    <button type="button" onclick="setWbColor('#1e293b', false)" data-wb-color="#1e293b" class="wb-color-btn w-8 h-8 rounded-full bg-slate-800 ring-2 ring-offset-2 ring-blue-500 transition" title="黑色"></button>
+                    <button type="button" onclick="setWbColor('#dc2626', false)" data-wb-color="#dc2626" class="wb-color-btn w-8 h-8 rounded-full bg-red-600 transition" title="紅色標記"></button>
+                    <button type="button" onclick="setWbColor('#2563eb', false)" data-wb-color="#2563eb" class="wb-color-btn w-8 h-8 rounded-full bg-blue-600 transition" title="藍色標記"></button>
+                    <button type="button" onclick="setWbColor('#16a34a', false)" data-wb-color="#16a34a" class="wb-color-btn w-8 h-8 rounded-full bg-green-600 transition" title="綠色標記"></button>
+                    <button type="button" onclick="setWbColor('#ea580c', false)" data-wb-color="#ea580c" class="wb-color-btn w-8 h-8 rounded-full bg-orange-600 transition" title="橘色標記"></button>
+                    <div class="h-5 w-px bg-slate-300 mx-1"></div>
+                    <button type="button" id="wbEraserBtn" onclick="setWbColor('#ffffff', true)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1" title="橡皮擦">
+                        <i class="fa-solid fa-eraser text-slate-500"></i>
+                        <span>橡皮擦</span>
+                    </button>
+                </div>
+
+                <!-- 筆刷粗細與觸控筆防誤觸 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500">粗細：</span>
+                    <button type="button" onclick="setWbSize(3)" data-wb-size="3" class="wb-size-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 transition">細</button>
+                    <button type="button" onclick="setWbSize(6)" data-wb-size="6" class="wb-size-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition">中</button>
+                    <button type="button" onclick="setWbSize(14)" data-wb-size="14" class="wb-size-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition">粗</button>
+                    <div class="h-5 w-px bg-slate-300 mx-1"></div>
+                    <button type="button" id="wbPenOnlyBtn" onclick="toggleWbPenOnly()" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1" title="開啟後僅接受 Apple Pencil / 觸控筆輸入，手掌靠在螢幕上不會誤觸">
+                        <i class="fa-solid fa-pen-fancy text-blue-600"></i>
+                        <span>僅限觸控筆：關</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 響應式白板畫布容器 -->
+            <div id="whiteboardContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-white border-2 border-slate-300 rounded-2xl overflow-hidden shadow-inner">
+                <canvas id="whiteboardCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+            </div>
         </div>
+    </section>
+
+    <!-- 底部協作狀態與完整裝置識別碼 -->
+    <footer class="max-w-5xl mx-auto px-4 mt-8 text-center text-[11px] text-slate-400">
+        <p>跨裝置同步識別碼：<span id="fullUserIdDisplay" class="font-mono text-slate-500 select-all">載入中...</span></p>
     </footer>
 
-    <!-- 浮動 Toast 訊息提示框 (取代 alert) -->
-    <div id="toastNotification" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 translate-y-20 opacity-0 transition-all duration-300 z-50 pointer-events-none">
-        <div class="bg-slate-900/95 text-white px-5 py-3 rounded-full shadow-xl border border-slate-700 flex items-center space-x-2.5 text-sm font-medium">
-            <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
-            <span id="toastMessage">已複製到剪貼簿</span>
+    <!-- 歷史基準值設定 Modal -->
+    <div id="baselineModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-base">各樓層歷史基準值校正</h3>
+                    <p class="text-xs text-slate-500">設定在系統明細紀錄之前的既有完成數量（多裝置同步）</p>
+                </div>
+                <button type="button" onclick="toggleBaselineModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <div id="baselineInputsGrid" class="p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <!-- 由 JS 動態生成各樓層基準值輸入框 -->
+            </div>
+
+            <div class="p-4 border-t border-slate-200 bg-slate-50 flex justify-end space-x-2">
+                <button type="button" onclick="toggleBaselineModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-100">取消</button>
+                <button type="button" onclick="saveBaselines()" class="px-4 py-2 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 shadow-sm">儲存並同步</button>
+            </div>
         </div>
     </div>
 
+    <!-- 浮動 Toast 提示訊息 -->
+    <div id="toastNotification" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-4">
+        <div class="bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center space-x-2.5 text-sm font-medium border border-slate-700">
+            <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+            <span id="toastMessage">已複製到剪貼簿！</span>
+        </div>
+    </div>
+
+    <!-- 隱藏的複製專用 Textarea (確保手機與 iFrame 100% 複製成功) -->
+    <textarea id="hiddenCopyArea" class="fixed -left-[9999px] top-0 opacity-0" readonly></textarea>
+
+    <!-- Firebase SDK 與應用程式核心邏輯 -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // =========================================================================
         // 【雲端同步設定區】部署至 GitHub Pages 時，請將 Firebase 申請到的 6 行設定貼在下方
         // =========================================================================
         const CUSTOM_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAZ7GO3LiTcVJyBzcJYR3IC0kfKoHqhy8Y",
+             apiKey: "AIzaSyAZ7GO3LiTcVJyBzcJYR3IC0kfKoHqhy8Y",
   authDomain: "fubun-cw.firebaseapp.com",
   projectId: "fubun-cw",
   storageBucket: "fubun-cw.firebasestorage.app",
   messagingSenderId: "330897228974",
   appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
         };
-        // =========================================================================
+        const CUSTOM_APP_ID = "unit-installation-tracker-v1";
 
-        // 樓層、方向與工項常數設定
+        // 樓層清單定義 (1F~27F, R1F~R3F)
         const FLOORS = [
             ...Array.from({ length: 27 }, (_, i) => `${i + 1}F`),
             'R1F', 'R2F', 'R3F'
         ];
-        const DIRECTIONS = ['東', '西', '南', '北'];
-        const WORK_TYPES = ['P1', 'P2', 'P2前置', 'WW', 'P3', 'P4', 'P5'];
+        const DIRECTIONS = ['東向', '西向', '南向', '北向'];
+        const UNIT_TYPES = ['P1', 'P2', 'P2前置', 'WW', 'P3', 'P4', 'P5'];
 
-        // 各樓層目標總數量 (整棟總計 2,707 樘)
-        const FLOOR_TARGET_TOTALS = {
-            '1F': 47, '2F': 58, '3F': 94, '4F': 94, '5F': 94,
-            '6F': 94, '7F': 94, '8F': 94, '9F': 94, '10F': 94,
+        // 各樓層設計總數量定義 (整棟合計 2,707 樘)
+        const FLOOR_TOTAL_COUNTS = {
+            '1F': 47,  '2F': 58,  '3F': 94,  '4F': 94,  '5F': 94,
+            '6F': 94,  '7F': 94,  '8F': 94,  '9F': 94,  '10F': 94,
             '11F': 94, '12F': 94, '13F': 94, '14F': 94, '15F': 94,
             '16F': 94, '17F': 106, '18F': 94, '19F': 106, '20F': 106,
             '21F': 106, '22F': 106, '23F': 106, '24F': 106, '25F': 106,
             '26F': 106, '27F': 106, 'R1F': 44, 'R2F': 44, 'R3F': 44
         };
-        const BUILDING_TARGET_TOTAL = Object.values(FLOOR_TARGET_TOTALS).reduce((a, b) => a + b, 0); // 2,707
+        const BUILDING_TOTAL_DESIGN = Object.values(FLOOR_TOTAL_COUNTS).reduce((a, b) => a + b, 0);
 
-        // 歷史基準值 (不含 INITIAL_WEEKLY_HISTORY 27 樘，加總為 1,815 + 27 = 1,842 樘)
-        const INITIAL_BASE_FLOOR_COUNTS = {
-            '1F': 33, '2F': 35, '3F': 60, '4F': 60, '5F': 70,
+        // 資料版本號 (用於在更新預設數據時自動同步覆寫舊版初始資料)
+        const DATA_SCHEMA_VERSION = 'v2026_1126_1886';
+
+        // 預設各層歷史基準值 (總完成 1,886 樘扣除下方上週 44 樘與本週 32 樘明細後為 1,810 樘)
+        const DEFAULT_BASELINES = {
+            '1F': 33, '2F': 37, '3F': 60, '4F': 60, '5F': 70,
             '6F': 82, '7F': 82, '8F': 82, '9F': 82, '10F': 82,
             '11F': 82, '12F': 82, '13F': 82, '14F': 82, '15F': 82,
-            '16F': 82, '17F': 88, '18F': 76, '19F': 82, '20F': 87,
-            '21F': 82, '22F': 77, '23F': 49, '24F': 38, '25F': 38,
-            '26F': 19, '27F': 19, 'R1F': 0, 'R2F': 0, 'R3F': 0
+            '16F': 82, '17F': 88, '18F': 76, '19F': 88, '20F': 82,
+            '21F': 76, '22F': 77, '23F': 49, '24F': 38, '25F': 38,
+            '26F': 19, '27F': 19, 'R1F': 0,  'R2F': 0,  'R3F': 0
         };
 
-        // 本週既定施工明細 (合計 27 樘)
-        const INITIAL_WEEKLY_HISTORY = [
-            { date: '2026-11-16', floor: '17F', direction: '東', type: 'P2', count: 6 },
-            { date: '2026-11-17', floor: '23F', direction: '東', type: 'P2前置', count: 2 },
-            { date: '2026-11-17', floor: '23F', direction: '東', type: 'P2前置', count: 2 },
-            { date: '2026-11-17', floor: '23F', direction: '東', type: 'P5', count: 11 },
-            { date: '2026-11-19', floor: '18F', direction: '東', type: 'P2', count: 6 }
+        // 預設明細紀錄 (包含上週 11/15~11/21 共 44 樘與本週 11/22~11/28 共 32 樘)
+        const DEFAULT_INITIAL_RECORDS = [
+            // 上週 11/15(日) ~ 11/21(六) 明細 (合計 44 樘)
+            { id: 'init_1116_17f_p2', date: '2026-11-16', floor: '17F', direction: '東向', unitType: 'P2', qty: 6, timestamp: 1794801600000 },
+            { id: 'init_1117_23f_p2p', date: '2026-11-17', floor: '23F', direction: '東向', unitType: 'P2前置', qty: 4, timestamp: 1794888000000 },
+            { id: 'init_1117_23f_p3', date: '2026-11-17', floor: '23F', direction: '東向', unitType: 'P3', qty: 8, timestamp: 1794891600000 },
+            { id: 'init_1117_23f_p5', date: '2026-11-17', floor: '23F', direction: '東向', unitType: 'P5', qty: 11, timestamp: 1794895200000 },
+            { id: 'init_1119_18f_p2', date: '2026-11-19', floor: '18F', direction: '東向', unitType: 'P2', qty: 6, timestamp: 1795060800000 },
+            { id: 'init_1120_19f_p2', date: '2026-11-20', floor: '19F', direction: '東向', unitType: 'P2', qty: 3, timestamp: 1795147200000 },
+            { id: 'init_1121_21f_p2', date: '2026-11-21', floor: '21F', direction: '南向', unitType: 'P2', qty: 6, timestamp: 1795233600000 },
+            // 本週 11/22(日) ~ 11/28(六) 明細 (合計 32 樘)
+            { id: 'init_1123_23f_e_ww', date: '2026-11-23', floor: '23F', direction: '東向', unitType: 'WW', qty: 5, timestamp: 1795406400000 },
+            { id: 'init_1123_23f_s_ww', date: '2026-11-23', floor: '23F', direction: '南向', unitType: 'WW', qty: 5, timestamp: 1795410000000 },
+            { id: 'init_1124_24f_e_p3', date: '2026-11-24', floor: '24F', direction: '東向', unitType: 'P3', qty: 3, timestamp: 1795492800000 },
+            { id: 'init_1125_26f_s_p3', date: '2026-11-25', floor: '26F', direction: '南向', unitType: 'P3', qty: 13, timestamp: 1795579200000 },
+            { id: 'init_1126_26f_s_p5', date: '2026-11-26', floor: '26F', direction: '南向', unitType: 'P5', qty: 6, timestamp: 1795665600000 }
         ];
 
-        // 永久統一儲存鍵名，以及舊版本可能使用過的所有快取鍵名清單（供自動繼承遷移）
+        // 固定永久儲存鍵名（未來版本更新皆沿用此名稱確保無痛繼承）
         const PERMANENT_STORAGE_KEY = 'unit_tracker_permanent_data';
         const LEGACY_STORAGE_KEYS = [
-            'unit_tracker_offline_v2',
-            'unit_tracker_offline_v1',
-            'unit_installation_data_v1',
-            'unit_installation_data_v2',
-            'unit_installation_data_v3',
-            'unit_installation_records',
-            'curtain_wall_tracker_data'
+            'unit_installation_tracker_v3',
+            'unit_installation_tracker_v2',
+            'unit_installation_tracker_v1',
+            'unit_tracker_data'
         ];
 
         // 應用程式狀態
         let appState = {
-            selectedFloor: '18F',
-            selectedDirection: '東',
-            selectedType: 'P2',
-            baseFloorCounts: { ...INITIAL_BASE_FLOOR_COUNTS },
-            baseBuildingOffset: 0,
-            records: INITIAL_WEEKLY_HISTORY.map((item, idx) => ({
-                id: `init_hist_${idx}`,
-                date: item.date,
-                floor: item.floor,
-                direction: item.direction,
-                type: item.type,
-                count: item.count,
-                isHistoricalImport: true,
-                timestamp: new Date(`${item.date}T12:00:00`).getTime() + idx
-            }))
+            dataVersion: DATA_SCHEMA_VERSION,
+            selectedFloor: '26F',
+            selectedDirection: '南向',
+            selectedType: 'P3',
+            baselines: { ...DEFAULT_BASELINES },
+            records: [...DEFAULT_INITIAL_RECORDS]
         };
 
         // Firebase 變數
@@ -436,114 +560,514 @@
         let auth = null;
         let currentUser = null;
         let isOfflineMode = false;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'curtain-wall-unit-tracker';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : CUSTOM_APP_ID;
 
-        function getConfigDocRef() {
-            return doc(db, 'artifacts', appId, 'public', 'data', 'tracker_config', 'main');
+        // 取得 Firestore 固定公開路徑
+        function getSettingsDocRef() {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'tracker_settings', 'global_config');
         }
 
         function getRecordsCollectionRef() {
             return collection(db, 'artifacts', appId, 'public', 'data', 'tracker_records');
         }
 
+        function getWhiteboardCollectionRef() {
+            return collection(db, 'artifacts', appId, 'public', 'data', 'whiteboard_strokes');
+        }
+
+        // =========================================================================
+        // 【線上同步塗鴉白板核心邏輯 (支援滑鼠、觸控與 Apple Pencil)】
+        // =========================================================================
+        const WB_LOCAL_STORAGE_KEY = 'unit_tracker_whiteboard_strokes';
+        let wbStrokes = [];
+        let wbState = {
+            color: '#1e293b',
+            size: 3,
+            isEraser: false,
+            penOnly: false,
+            activePointerId: null,
+            isDrawing: false,
+            currentPoints: []
+        };
+
+        function toggleWbPenOnly() {
+            wbState.penOnly = !wbState.penOnly;
+            const btn = document.getElementById('wbPenOnlyBtn');
+            if (btn) {
+                btn.className = wbState.penOnly
+                    ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white border border-indigo-600 shadow-sm transition flex items-center space-x-1'
+                    : 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+                btn.innerHTML = `<i class="fa-solid fa-pen-fancy ${wbState.penOnly ? 'text-amber-300' : 'text-blue-600'}"></i><span>僅限觸控筆：${wbState.penOnly ? '開' : '關'}</span>`;
+            }
+            showToast(wbState.penOnly ? '已開啟「僅限觸控筆」，手掌靠在螢幕不會誤觸' : '已關閉僅限觸控筆，支援手指與觸控筆');
+        }
+
+        function switchMainTab(tabName) {
+            const panelProgress = document.getElementById('tabPanelProgress');
+            const panelWhiteboard = document.getElementById('tabPanelWhiteboard');
+            const btnProgress = document.getElementById('tabBtnProgress');
+            const btnWhiteboard = document.getElementById('tabBtnWhiteboard');
+
+            if (tabName === 'whiteboard') {
+                panelProgress?.classList.add('hidden');
+                panelWhiteboard?.classList.remove('hidden');
+
+                if (btnWhiteboard) {
+                    btnWhiteboard.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
+                }
+                if (btnProgress) {
+                    btnProgress.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+                }
+
+                requestAnimationFrame(() => {
+                    resizeWhiteboardCanvas();
+                });
+            } else {
+                panelWhiteboard?.classList.add('hidden');
+                panelProgress?.classList.remove('hidden');
+
+                if (btnProgress) {
+                    btnProgress.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
+                }
+                if (btnWhiteboard) {
+                    btnWhiteboard.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+                }
+            }
+        }
+
+        function loadLocalWhiteboard() {
+            try {
+                const raw = localStorage.getItem(WB_LOCAL_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        wbStrokes = parsed;
+                    }
+                }
+            } catch (e) {
+                console.warn('讀取本機白板資料失敗:', e);
+            }
+            updateWhiteboardBadge();
+        }
+
+        function saveLocalWhiteboard() {
+            try {
+                localStorage.setItem(WB_LOCAL_STORAGE_KEY, JSON.stringify(wbStrokes));
+            } catch (e) {
+                console.warn('儲存本機白板資料失敗:', e);
+            }
+        }
+
+        function updateWhiteboardBadge() {
+            const badge = document.getElementById('wbStrokeBadge');
+            if (badge) {
+                badge.textContent = `${wbStrokes.length} 筆`;
+            }
+        }
+
+        function setWbColor(color, isEraser) {
+            wbState.color = color;
+            wbState.isEraser = isEraser;
+
+            document.querySelectorAll('.wb-color-btn').forEach(btn => {
+                if (!isEraser && btn.dataset.wbColor === color) {
+                    btn.classList.add('ring-2', 'ring-offset-2', 'ring-blue-500');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-offset-2', 'ring-blue-500');
+                }
+            });
+
+            const eraserBtn = document.getElementById('wbEraserBtn');
+            if (eraserBtn) {
+                eraserBtn.className = isEraser
+                    ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 shadow-sm transition flex items-center space-x-1'
+                    : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+            }
+        }
+
+        function setWbSize(size) {
+            wbState.size = size;
+            document.querySelectorAll('.wb-size-btn').forEach(btn => {
+                if (Number(btn.dataset.wbSize) === size) {
+                    btn.className = 'wb-size-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 transition';
+                } else {
+                    btn.className = 'wb-size-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition';
+                }
+            });
+        }
+
+        function resizeWhiteboardCanvas() {
+            const canvas = document.getElementById('whiteboardCanvas');
+            const container = document.getElementById('whiteboardContainer');
+            if (!canvas || !container) return;
+
+            const rect = container.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(rect.width * dpr);
+            canvas.height = Math.round(rect.height * dpr);
+
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            redrawWhiteboard();
+        }
+
+        function drawStrokeOnContext(ctx, stroke, width, height) {
+            const pts = stroke.points;
+            if (!pts || pts.length === 0) return;
+
+            const scaleFactor = width / 1000;
+            const baseLineWidth = Math.max(1.5, (stroke.size || 3) * scaleFactor);
+
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = stroke.isEraser ? '#ffffff' : (stroke.color || '#1e293b');
+            ctx.fillStyle = ctx.strokeStyle;
+
+            if (pts.length === 1) {
+                const p0 = pts[0];
+                const pressureScale = (!stroke.isEraser && typeof p0.p === 'number') ? (0.55 + p0.p * 0.9) : 1;
+                const r = (baseLineWidth * pressureScale) / 2;
+                ctx.beginPath();
+                ctx.arc(p0.x * width, p0.y * height, r, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                for (let i = 1; i < pts.length; i++) {
+                    const prev = pts[i - 1];
+                    const curr = pts[i];
+                    const hasPressure = !stroke.isEraser && (typeof curr.p === 'number' || typeof prev.p === 'number');
+                    const avgP = hasPressure ? (((prev.p ?? 0.5) + (curr.p ?? 0.5)) / 2) : 0.5;
+                    const pressureScale = hasPressure ? (0.55 + avgP * 0.9) : 1;
+
+                    ctx.beginPath();
+                    ctx.lineWidth = Math.max(1.2, baseLineWidth * pressureScale);
+                    ctx.moveTo(prev.x * width, prev.y * height);
+                    ctx.lineTo(curr.x * width, curr.y * height);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function redrawWhiteboard() {
+            const canvas = document.getElementById('whiteboardCanvas');
+            const container = document.getElementById('whiteboardContainer');
+            if (!canvas || !container) return;
+
+            const rect = container.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            if (width === 0 || height === 0) return;
+
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+
+            // 繪製淡灰色工程方格輔助線
+            ctx.save();
+            ctx.strokeStyle = '#f1f5f9';
+            ctx.lineWidth = 1;
+            const gridStep = Math.max(24, width / 25);
+            for (let x = gridStep; x < width; x += gridStep) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, height);
+                ctx.stroke();
+            }
+            for (let y = gridStep; y < height; y += gridStep) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            const sorted = [...wbStrokes].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+            sorted.forEach(stroke => drawStrokeOnContext(ctx, stroke, width, height));
+
+            if (wbState.isDrawing && wbState.currentPoints.length > 0) {
+                drawStrokeOnContext(ctx, {
+                    color: wbState.color,
+                    size: wbState.isEraser ? wbState.size * 2.5 : wbState.size,
+                    isEraser: wbState.isEraser,
+                    points: wbState.currentPoints
+                }, width, height);
+            }
+        }
+
+        function getNormalizedCanvasPoint(evt, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = evt.clientX;
+            const clientY = evt.clientY;
+            const x = Math.min(1, Math.max(0, Number(((clientX - rect.left) / rect.width).toFixed(4))));
+            const y = Math.min(1, Math.max(0, Number(((clientY - rect.top) / rect.height).toFixed(4))));
+            const point = { x, y };
+
+            if (evt.pointerType === 'pen' && typeof evt.pressure === 'number' && evt.pressure > 0 && evt.pressure < 1) {
+                point.p = Number(evt.pressure.toFixed(2));
+            }
+            return point;
+        }
+
+        function setupWhiteboardEvents() {
+            const canvas = document.getElementById('whiteboardCanvas');
+            if (!canvas) return;
+
+            const startDraw = (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                if (wbState.penOnly && e.pointerType === 'touch') return;
+                if (wbState.isDrawing && wbState.activePointerId !== null) return;
+
+                if (e.cancelable) e.preventDefault();
+                wbState.isDrawing = true;
+                wbState.activePointerId = e.pointerId;
+                try {
+                    canvas.setPointerCapture(e.pointerId);
+                } catch (_) {}
+
+                const pt = getNormalizedCanvasPoint(e, canvas);
+                wbState.currentPoints = [pt];
+                redrawWhiteboard();
+            };
+
+            const moveDraw = (e) => {
+                if (!wbState.isDrawing || e.pointerId !== wbState.activePointerId) return;
+                if (e.cancelable) e.preventDefault();
+
+                const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+                let added = false;
+                for (const ev of events) {
+                    const pt = getNormalizedCanvasPoint(ev, canvas);
+                    const lastPt = wbState.currentPoints[wbState.currentPoints.length - 1];
+                    if (!lastPt || Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) > 0.0015) {
+                        wbState.currentPoints.push(pt);
+                        added = true;
+                    }
+                }
+                if (added) {
+                    redrawWhiteboard();
+                }
+            };
+
+            const endDraw = async (e) => {
+                if (!wbState.isDrawing) return;
+                if (e && e.pointerId !== undefined && e.pointerId !== wbState.activePointerId) return;
+                if (e && e.cancelable) e.preventDefault();
+
+                wbState.isDrawing = false;
+                if (e && e.pointerId !== undefined) {
+                    try {
+                        canvas.releasePointerCapture(e.pointerId);
+                    } catch (_) {}
+                }
+                wbState.activePointerId = null;
+
+                if (wbState.currentPoints.length === 0) return;
+
+                const newStroke = {
+                    id: `wb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                    color: wbState.color,
+                    size: wbState.isEraser ? wbState.size * 2.5 : wbState.size,
+                    isEraser: wbState.isEraser,
+                    points: [...wbState.currentPoints],
+                    createdBy: currentUser ? currentUser.uid : 'local_user',
+                    timestamp: Date.now()
+                };
+
+                wbState.currentPoints = [];
+                wbStrokes.push(newStroke);
+                updateWhiteboardBadge();
+                saveLocalWhiteboard();
+                redrawWhiteboard();
+
+                if (!isOfflineMode && currentUser) {
+                    try {
+                        await setDoc(doc(getWhiteboardCollectionRef(), newStroke.id), newStroke);
+                    } catch (err) {
+                        console.error('同步白板筆畫失敗:', err);
+                        showToast('白板筆畫雲端同步失敗，已暫存本機', true);
+                    }
+                }
+            };
+
+            canvas.addEventListener('pointerdown', startDraw);
+            canvas.addEventListener('pointermove', moveDraw);
+            canvas.addEventListener('pointerup', endDraw);
+            canvas.addEventListener('pointercancel', endDraw);
+
+            window.addEventListener('resize', () => {
+                const panelWhiteboard = document.getElementById('tabPanelWhiteboard');
+                if (panelWhiteboard && !panelWhiteboard.classList.contains('hidden')) {
+                    resizeWhiteboardCanvas();
+                }
+            });
+        }
+
+        async function undoWhiteboardStroke() {
+            if (wbStrokes.length === 0) {
+                showToast('目前白板沒有可復原的筆畫', true);
+                return;
+            }
+            const sorted = [...wbStrokes].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+            const lastStroke = sorted[sorted.length - 1];
+
+            wbStrokes = wbStrokes.filter(s => s.id !== lastStroke.id);
+            updateWhiteboardBadge();
+            saveLocalWhiteboard();
+            redrawWhiteboard();
+
+            if (!isOfflineMode && currentUser) {
+                try {
+                    await deleteDoc(doc(getWhiteboardCollectionRef(), lastStroke.id));
+                    showToast('已復原上一筆並同步');
+                } catch (err) {
+                    console.error('復原雲端白板筆畫失敗:', err);
+                    showToast('復原同步失敗', true);
+                }
+            } else {
+                showToast('已復原上一筆');
+            }
+        }
+
+        function toggleConfirmClearWb() {
+            const box = document.getElementById('clearWbConfirmBox');
+            if (box) box.classList.toggle('hidden');
+        }
+
+        async function executeClearWhiteboard() {
+            wbStrokes = [];
+            updateWhiteboardBadge();
+            saveLocalWhiteboard();
+            redrawWhiteboard();
+            toggleConfirmClearWb();
+
+            if (!isOfflineMode && currentUser) {
+                try {
+                    const wbCol = getWhiteboardCollectionRef();
+                    const snapshot = await getDocs(wbCol);
+                    const delPromises = [];
+                    snapshot.forEach(d => delPromises.push(deleteDoc(doc(wbCol, d.id))));
+                    await Promise.all(delPromises);
+                    showToast('已清空所有裝置的共用白板');
+                } catch (err) {
+                    console.error('清空雲端白板失敗:', err);
+                    showToast('清空雲端白板失敗', true);
+                }
+            } else {
+                showToast('已清空畫布');
+            }
+        }
+
+        function downloadWhiteboardImage() {
+            const canvas = document.getElementById('whiteboardCanvas');
+            if (!canvas) return;
+            try {
+                const dataUrl = canvas.toDataURL('image/png');
+                const a = document.createElement('a');
+                const dateTag = getTodayDateStr().replace(/-/g, '');
+                a.href = dataUrl;
+                a.download = `工地共用白板_${dateTag}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast('已下載白板圖檔 (.png)');
+            } catch (err) {
+                console.error('下載白板圖檔失敗:', err);
+                showToast('下載圖檔失敗', true);
+            }
+        }
+
+        // 更新頂部連線狀態 UI
         function setSyncStatus(status, message) {
             const dot = document.getElementById('syncStatusDot');
             const text = document.getElementById('syncStatusText');
             if (!dot || !text) return;
 
-            dot.className = 'w-2 h-2 rounded-full ';
-            if (status === 'connected') {
-                dot.className += 'bg-emerald-400';
-            } else if (status === 'connecting') {
-                dot.className += 'bg-amber-400 animate-pulse';
-            } else {
-                dot.className += 'bg-slate-400';
-            }
             text.textContent = message;
+            if (status === 'connected') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                text.className = 'text-emerald-300 font-medium';
+            } else if (status === 'syncing') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+                text.className = 'text-amber-300 font-medium';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+                text.className = 'text-rose-300 font-medium';
+            }
+        }
+
+        // 本機快取儲存與自動繼承舊版資料機制
+        function saveLocalFallback() {
+            try {
+                appState.dataVersion = DATA_SCHEMA_VERSION;
+                localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.warn('本機快取儲存失敗:', e);
+            }
         }
 
         function loadLocalFallback() {
             try {
-                // 1. 優先讀取永久統一儲存空間
-                let rawSaved = localStorage.getItem(PERMANENT_STORAGE_KEY);
+                let raw = localStorage.getItem(PERMANENT_STORAGE_KEY);
                 let migratedFromLegacy = false;
 
-                // 2. 若無永久儲存資料，自動掃描並繼承所有舊版本遺留的本機資料
-                if (!rawSaved) {
-                    for (const legacyKey of LEGACY_STORAGE_KEYS) {
-                        const legacyData = localStorage.getItem(legacyKey);
-                        if (legacyData) {
-                            rawSaved = legacyData;
+                if (!raw) {
+                    for (const oldKey of LEGACY_STORAGE_KEYS) {
+                        const oldRaw = localStorage.getItem(oldKey);
+                        if (oldRaw) {
+                            raw = oldRaw;
                             migratedFromLegacy = true;
                             break;
                         }
                     }
                 }
 
-                // 3. 最後再掃描瀏覽器內任何包含 unit_tracker 或 unit_installation 的舊鍵值
-                if (!rawSaved) {
-                    for (let i = 0; i < localStorage.length; i++) {
-                        const key = localStorage.key(i);
-                        if (key && (key.includes('unit_tracker') || key.includes('unit_installation'))) {
-                            const candidate = localStorage.getItem(key);
-                            if (candidate && candidate.includes('records')) {
-                                rawSaved = candidate;
-                                migratedFromLegacy = true;
-                                break;
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        if (parsed.dataVersion !== DATA_SCHEMA_VERSION) {
+                            // 偵測到新版預設數據更新，載入最新樓層數據與本週/上週明細
+                            appState = {
+                                dataVersion: DATA_SCHEMA_VERSION,
+                                selectedFloor: '26F',
+                                selectedDirection: '南向',
+                                selectedType: 'P3',
+                                baselines: { ...DEFAULT_BASELINES },
+                                records: [...DEFAULT_INITIAL_RECORDS]
+                            };
+                            saveLocalFallback();
+                            setTimeout(() => showToast('已套用最新各樓層與本週/上週進度數據！'), 600);
+                        } else {
+                            appState = {
+                                ...appState,
+                                ...parsed,
+                                baselines: { ...DEFAULT_BASELINES, ...(parsed.baselines || {}) },
+                                records: Array.isArray(parsed.records) ? parsed.records : [...DEFAULT_INITIAL_RECORDS]
+                            };
+                            if (migratedFromLegacy) {
+                                saveLocalFallback();
+                                setTimeout(() => showToast('已自動繼承先前版本的施工紀錄！'), 600);
                             }
                         }
                     }
                 }
-
-                if (rawSaved) {
-                    const parsed = JSON.parse(rawSaved);
-                    if (parsed.baseFloorCounts) {
-                        appState.baseFloorCounts = { ...INITIAL_BASE_FLOOR_COUNTS, ...parsed.baseFloorCounts };
-                    }
-                    if (typeof parsed.baseBuildingOffset === 'number') {
-                        appState.baseBuildingOffset = parsed.baseBuildingOffset;
-                    }
-                    if (Array.isArray(parsed.records)) {
-                        appState.records = parsed.records;
-                    }
-                    // 若是從舊版本自動繼承過來的資料，立即轉存至永久統一鍵名，確保後續版本無縫延續
-                    if (migratedFromLegacy) {
-                        saveLocalFallback();
-                        setTimeout(() => showToast('已自動繼承舊版本歷史資料！'), 500);
-                    }
-                }
             } catch (e) {
-                console.warn('讀取或繼承本機快取失敗:', e);
+                console.warn('讀取本機快取失敗:', e);
             }
         }
 
-        function saveLocalFallback() {
-            try {
-                localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify({
-                    schemaVersion: 'permanent',
-                    updatedAt: Date.now(),
-                    baseFloorCounts: appState.baseFloorCounts,
-                    baseBuildingOffset: appState.baseBuildingOffset,
-                    records: appState.records
-                }));
-            } catch (e) {
-                console.warn('儲存本機快取失敗:', e);
-            }
-        }
-
-        /**
-         * 匯出完整資料備份檔 (.json)，供版本更新或跨裝置手動轉移繼承使用
-         */
+        // 匯出 JSON 備份檔
         function exportBackupData() {
             try {
-                const payload = {
-                    appName: '帷幕單元吊裝進度回報系統',
+                const backupPayload = {
+                    app: 'unit-installation-tracker',
                     exportedAt: new Date().toISOString(),
-                    baseFloorCounts: appState.baseFloorCounts,
-                    baseBuildingOffset: appState.baseBuildingOffset,
+                    baselines: appState.baselines,
                     records: appState.records
                 };
-                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 const dateTag = getTodayDateStr().replace(/-/g, '');
@@ -553,16 +1077,13 @@
                 a.click();
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                showToast('已匯出完整進度備份檔 (.json)');
-            } catch (err) {
-                console.error('匯出備份失敗:', err);
+                showToast('已匯出進度備份檔 (.json)');
+            } catch (e) {
+                console.error('匯出備份失敗:', e);
                 showToast('匯出備份失敗', true);
             }
         }
 
-        /**
-         * 觸發選擇舊版備份檔進行匯入繼承
-         */
         function triggerImportBackup() {
             const input = document.getElementById('importBackupInput');
             if (input) {
@@ -571,9 +1092,6 @@
             }
         }
 
-        /**
-         * 讀取並繼承匯入的 JSON 備份資料（支援離線本機與雲端同步覆寫）
-         */
         function handleImportBackup(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -582,815 +1100,826 @@
             reader.onload = async (e) => {
                 try {
                     const parsed = JSON.parse(e.target.result);
-                    if (!parsed || typeof parsed !== 'object' || (!parsed.baseFloorCounts && !Array.isArray(parsed.records))) {
-                        showToast('檔案格式不符，請選擇正確的進度備份檔', true);
+                    if (!parsed || !Array.isArray(parsed.records) || typeof parsed.baselines !== 'object') {
+                        showToast('備份檔格式不正確，無法匯入', true);
                         return;
                     }
 
-                    const importedBaseFloors = parsed.baseFloorCounts
-                        ? { ...INITIAL_BASE_FLOOR_COUNTS, ...parsed.baseFloorCounts }
-                        : { ...INITIAL_BASE_FLOOR_COUNTS };
-                    const importedOffset = typeof parsed.baseBuildingOffset === 'number' ? parsed.baseBuildingOffset : 0;
-                    const importedRecords = Array.isArray(parsed.records) ? parsed.records : [];
+                    const newBaselines = { ...DEFAULT_BASELINES, ...parsed.baselines };
+                    const newRecords = parsed.records;
 
-                    appState.baseFloorCounts = importedBaseFloors;
-                    appState.baseBuildingOffset = importedOffset;
-                    appState.records = importedRecords;
+                    appState.baselines = newBaselines;
+                    appState.records = newRecords;
+                    saveLocalFallback();
+                    refreshAllUI();
 
                     if (!isOfflineMode && currentUser) {
-                        const recordsCol = getRecordsCollectionRef();
-                        const snapshot = await getDocs(recordsCol);
-                        const deletePromises = [];
-                        snapshot.forEach((docSnap) => {
-                            deletePromises.push(deleteDoc(doc(recordsCol, docSnap.id)));
-                        });
-                        await Promise.all(deletePromises);
-
-                        await setDoc(getConfigDocRef(), {
-                            baseFloorCounts: importedBaseFloors,
-                            baseBuildingOffset: importedOffset,
+                        setSyncStatus('syncing', '正在將匯入資料同步至雲端...');
+                        await setDoc(getSettingsDocRef(), {
                             initialized: true,
+                            baselines: newBaselines,
                             updatedAt: Date.now()
                         });
 
-                        const writePromises = importedRecords.map((rec, idx) => {
-                            const docId = rec.id || `imported_${Date.now()}_${idx}`;
-                            return setDoc(doc(recordsCol, docId), {
-                                date: rec.date,
-                                floor: rec.floor,
-                                direction: rec.direction || '東',
-                                type: rec.type || 'P2',
-                                count: Number(rec.count || 0),
-                                isHistoricalImport: Boolean(rec.isHistoricalImport),
-                                createdBy: currentUser.uid,
-                                timestamp: rec.timestamp || (Date.now() + idx)
-                            });
+                        const recordsCol = getRecordsCollectionRef();
+                        const existingSnap = await getDocs(recordsCol);
+                        const delPromises = [];
+                        existingSnap.forEach(d => delPromises.push(deleteDoc(doc(recordsCol, d.id))));
+                        await Promise.all(delPromises);
+
+                        const addPromises = newRecords.map(rec => {
+                            const docId = rec.id || `imp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+                            return setDoc(doc(recordsCol, docId), { ...rec, id: docId });
                         });
-                        await Promise.all(writePromises);
-                        showToast(`已成功匯入並同步 ${importedRecords.length} 筆舊版紀錄！`);
-                    } else {
-                        saveLocalFallback();
-                        refreshAllUI();
-                        showToast(`已成功匯入繼承 ${importedRecords.length} 筆舊版紀錄！`);
+                        await Promise.all(addPromises);
+                        setSyncStatus('connected', '雲端已同步 • 多裝置即時協作');
                     }
+
+                    showToast(`成功匯入並繼承 ${newRecords.length} 筆施工紀錄！`);
                 } catch (err) {
-                    console.error('匯入備份檔失敗:', err);
-                    showToast('匯入失敗：檔案內容格式錯誤', true);
+                    console.error('匯入備份檔解析錯誤:', err);
+                    showToast('讀取備份檔失敗，請確認檔案是否完整', true);
                 }
             };
             reader.readAsText(file);
         }
 
+        // 日期計算工具函式
         function getTodayDateStr() {
             const now = new Date();
-            const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, '0');
-            const day = String(now.getDate()).padStart(2, '0');
-            return `${year}-${month}-${day}`;
+            const offset = now.getTimezoneOffset() * 60000;
+            return new Date(now.getTime() - offset).toISOString().split('T')[0];
+        }
+
+        function shiftDateStr(dateStr, deltaDays) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d + deltaDays);
+            return formatDate(dt);
+        }
+
+        function getWeekRange(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const target = new Date(y, m - 1, d);
+            const dayOfWeek = target.getDay(); // 0 = 週日, 6 = 週六
+            
+            const sunday = new Date(target);
+            sunday.setDate(target.getDate() - dayOfWeek);
+            
+            const saturday = new Date(sunday);
+            saturday.setDate(sunday.getDate() + 6);
+
+            return {
+                startStr: formatDate(sunday),
+                endStr: formatDate(saturday),
+                display: `${sunday.getMonth() + 1}/${sunday.getDate()}(日) ~ ${saturday.getMonth() + 1}/${saturday.getDate()}(六)`
+            };
+        }
+
+        function formatDate(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
         }
 
         function formatFloorLabel(floor) {
-            return floor.replace(/F$/, '樓');
+            return floor.replace('F', '樓');
         }
 
+        function sortFloorKeys(keys) {
+            return [...keys].sort((a, b) => {
+                const idxA = FLOORS.indexOf(a);
+                const idxB = FLOORS.indexOf(b);
+                if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+                return a.localeCompare(b);
+            });
+        }
+
+        // 累計數據計算核心
         function getFloorTotal(floor) {
-            const base = Number(appState.baseFloorCounts[floor] || 0);
+            const base = Number(appState.baselines[floor]) || 0;
             const recordsSum = appState.records
                 .filter(r => r.floor === floor)
-                .reduce((sum, r) => sum + Number(r.count || 0), 0);
+                .reduce((sum, r) => sum + Number(r.qty), 0);
             return base + recordsSum;
         }
 
         function getBuildingTotal() {
-            let sum = Number(appState.baseBuildingOffset || 0);
-            FLOORS.forEach(f => {
-                sum += getFloorTotal(f);
-            });
-            return sum;
+            const baseTotal = Object.values(appState.baselines).reduce((sum, val) => sum + (Number(val) || 0), 0);
+            const recordsTotal = appState.records.reduce((sum, r) => sum + Number(r.qty), 0);
+            return baseTotal + recordsTotal;
         }
 
-        function renderFloorButtons() {
-            const container = document.getElementById('floorGrid');
-            if (!container) return;
-            container.innerHTML = '';
+        function getFloorCumulativeUpToDate(floor, targetDateStr) {
+            const base = Number(appState.baselines[floor]) || 0;
+            const recordsSum = appState.records
+                .filter(r => r.floor === floor && r.date <= targetDateStr)
+                .reduce((sum, r) => sum + Number(r.qty), 0);
+            return base + recordsSum;
+        }
 
-            FLOORS.forEach(floor => {
+        function getBuildingCumulativeUpToDate(targetDateStr) {
+            const baseTotal = Object.values(appState.baselines).reduce((sum, val) => sum + (Number(val) || 0), 0);
+            const recordsTotal = appState.records
+                .filter(r => r.date <= targetDateStr)
+                .reduce((sum, r) => sum + Number(r.qty), 0);
+            return baseTotal + recordsTotal;
+        }
+
+        // 介面渲染函式
+        function renderSelectors() {
+            const floorGrid = document.getElementById('floorGrid');
+            floorGrid.innerHTML = FLOORS.map(floor => {
                 const isSelected = appState.selectedFloor === floor;
                 const count = getFloorTotal(floor);
-                const target = FLOOR_TARGET_TOTALS[floor] || 0;
-                const isCompleted = target > 0 && count >= target;
+                const totalDesign = FLOOR_TOTAL_COUNTS[floor] || 0;
+                const isCompleted = totalDesign > 0 && count >= totalDesign;
 
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.onclick = () => {
-                    appState.selectedFloor = floor;
-                    refreshAllUI();
-                };
+                let btnClass = 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+                let subTextClass = 'text-slate-400';
 
-                let baseClasses = 'py-2 px-1 rounded-xl border text-center transition flex flex-col items-center justify-center ';
                 if (isSelected) {
-                    baseClasses += 'bg-blue-600 border-blue-600 text-white shadow-sm ring-2 ring-blue-300';
+                    btnClass = 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-300';
+                    subTextClass = 'text-blue-100';
                 } else if (isCompleted) {
-                    baseClasses += 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100';
-                } else if (count > 0) {
-                    baseClasses += 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-blue-50 hover:border-blue-300';
-                } else {
-                    baseClasses += 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50';
+                    btnClass = 'bg-emerald-50/80 text-emerald-900 border-emerald-300 hover:bg-emerald-100';
+                    subTextClass = 'text-emerald-600 font-semibold';
                 }
 
-                btn.className = baseClasses;
-                btn.innerHTML = `
-                    <span class="font-bold text-xs sm:text-sm leading-tight">${floor}</span>
-                    <span class="text-[10px] mt-0.5 ${isSelected ? 'text-blue-100' : (isCompleted ? 'text-emerald-600 font-semibold' : 'text-slate-400')}">${count}/${target}</span>
+                return `
+                    <button type="button" onclick="selectFloor('${floor}')" 
+                        class="py-2 px-1 rounded-xl text-sm font-bold border transition flex flex-col items-center justify-center ${btnClass}">
+                        <span>${floor}</span>
+                        <span class="text-[11px] font-normal mt-0.5 ${subTextClass}">
+                            ${count}/${totalDesign}
+                        </span>
+                    </button>
                 `;
-                container.appendChild(btn);
-            });
+            }).join('');
 
-            const curFloor = appState.selectedFloor;
-            const curCount = getFloorTotal(curFloor);
-            const curTarget = FLOOR_TARGET_TOTALS[curFloor] || 0;
-            const badge = document.getElementById('selectedFloorBadge');
-            if (badge) {
-                badge.textContent = `目前選擇：${curFloor} (${curCount}/${curTarget})`;
-            }
-        }
+            const selectedCount = getFloorTotal(appState.selectedFloor);
+            const selectedDesign = FLOOR_TOTAL_COUNTS[appState.selectedFloor] || 0;
+            document.getElementById('selectedFloorBadge').textContent = `目前：${appState.selectedFloor} (已完成 ${selectedCount} / ${selectedDesign} 樘)`;
 
-        function renderDirectionButtons() {
-            const container = document.getElementById('directionGroup');
-            if (!container) return;
-            container.innerHTML = '';
-
-            DIRECTIONS.forEach(dir => {
+            const directionGrid = document.getElementById('directionGrid');
+            directionGrid.innerHTML = DIRECTIONS.map(dir => {
                 const isSelected = appState.selectedDirection === dir;
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.onclick = () => {
-                    appState.selectedDirection = dir;
-                    refreshAllUI();
-                };
+                return `
+                    <button type="button" onclick="selectDirection('${dir}')"
+                        class="py-3 px-2 rounded-xl text-sm font-bold border transition ${
+                            isSelected 
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-300' 
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }">
+                        ${dir}
+                    </button>
+                `;
+            }).join('');
 
-                btn.className = isSelected
-                    ? 'py-3 rounded-xl font-bold text-base bg-indigo-600 text-white border border-indigo-600 shadow-sm ring-2 ring-indigo-200 transition'
-                    : 'py-3 rounded-xl font-bold text-base bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition';
-                btn.textContent = `${dir}向`;
-                container.appendChild(btn);
-            });
-        }
-
-        function renderTypeButtons() {
-            const container = document.getElementById('typeGroup');
-            if (!container) return;
-            container.innerHTML = '';
-
-            WORK_TYPES.forEach(type => {
+            const typeGrid = document.getElementById('typeGrid');
+            typeGrid.innerHTML = UNIT_TYPES.map(type => {
                 const isSelected = appState.selectedType === type;
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.onclick = () => {
-                    appState.selectedType = type;
-                    refreshAllUI();
-                };
-
-                btn.className = isSelected
-                    ? 'py-2.5 px-2 rounded-xl font-bold text-sm bg-emerald-600 text-white border border-emerald-600 shadow-sm ring-2 ring-emerald-200 transition'
-                    : 'py-2.5 px-2 rounded-xl font-semibold text-sm bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition';
-                btn.textContent = type;
-                container.appendChild(btn);
-            });
+                return `
+                    <button type="button" onclick="selectType('${type}')"
+                        class="py-3 px-1.5 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                            isSelected 
+                            ? 'bg-sky-600 text-white border-sky-600 shadow-sm ring-2 ring-sky-300' 
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }">
+                        ${type}
+                    </button>
+                `;
+            }).join('');
         }
 
-        function adjustCount(delta) {
-            const input = document.getElementById('todayCount');
-            if (!input) return;
-            const currentVal = parseInt(input.value, 10) || 0;
-            const nextVal = Math.max(1, currentVal + delta);
-            input.value = nextVal;
-            updatePreviewText();
-        }
+        function updatePreview() {
+            const qtyInput = document.getElementById('todayQtyInput');
+            let todayQty = parseInt(qtyInput.value, 10);
+            if (isNaN(todayQty) || todayQty < 1) todayQty = 1;
 
-        function toggleCalibration() {
-            const panel = document.getElementById('calibrationPanel');
-            const chevron = document.getElementById('calibChevron');
-            if (!panel) return;
-            panel.classList.toggle('hidden');
-            if (chevron) {
-                chevron.classList.toggle('rotate-180');
-            }
-            syncCalibrationInputs();
-        }
-
-        function syncCalibrationInputs() {
-            const floor = appState.selectedFloor;
-            const label = document.getElementById('calibFloorName');
-            const floorInput = document.getElementById('baseFloorInput');
-            const buildingInput = document.getElementById('baseBuildingInput');
-
-            if (label) label.textContent = floor;
-            if (floorInput) floorInput.value = Number(appState.baseFloorCounts[floor] || 0);
-            if (buildingInput) buildingInput.value = Number(appState.baseBuildingOffset || 0);
-        }
-
-        async function updateBaseStats() {
-            const floor = appState.selectedFloor;
-            const floorInput = document.getElementById('baseFloorInput');
-            const buildingInput = document.getElementById('baseBuildingInput');
-
-            const newFloorBase = parseInt(floorInput.value, 10) || 0;
-            const newBuildingOffset = parseInt(buildingInput.value, 10) || 0;
-
-            appState.baseFloorCounts[floor] = newFloorBase;
-            appState.baseBuildingOffset = newBuildingOffset;
-
-            if (!isOfflineMode && currentUser) {
-                try {
-                    await setDoc(getConfigDocRef(), {
-                        baseFloorCounts: appState.baseFloorCounts,
-                        baseBuildingOffset: appState.baseBuildingOffset,
-                        initialized: true,
-                        updatedAt: Date.now()
-                    }, { merge: true });
-                    showToast('已同步更新歷史基準值');
-                } catch (err) {
-                    console.error('更新雲端基準值失敗:', err);
-                    showToast('更新基準值失敗', true);
-                }
-            } else {
-                saveLocalFallback();
-                refreshAllUI();
-                showToast('已更新本機歷史基準值');
-            }
-        }
-
-        function updatePreviewText() {
-            const floor = appState.selectedFloor;
-            const dir = appState.selectedDirection;
-            const type = appState.selectedType;
-            const countInput = document.getElementById('todayCount');
-            const todayNum = Math.max(0, parseInt(countInput?.value, 10) || 0);
-
-            const currentFloorTotal = getFloorTotal(floor);
+            const currentFloorTotal = getFloorTotal(appState.selectedFloor);
+            const currentFloorDesign = FLOOR_TOTAL_COUNTS[appState.selectedFloor] || 0;
             const currentBuildingTotal = getBuildingTotal();
-            const floorTarget = FLOOR_TARGET_TOTALS[floor] || 0;
 
-            const projectedFloorTotal = currentFloorTotal + todayNum;
-            const projectedBuildingTotal = currentBuildingTotal + todayNum;
+            const nextFloorTotal = currentFloorTotal + todayQty;
+            const nextBuildingTotal = currentBuildingTotal + todayQty;
 
-            const text = `${floor}${dir}向${type}單元吊裝(${todayNum}/${projectedFloorTotal}/${projectedBuildingTotal})`;
+            const resultText = `${appState.selectedFloor}${appState.selectedDirection}${appState.selectedType}單元吊裝(${todayQty}/${nextFloorTotal}/${nextBuildingTotal})`;
 
-            const textarea = document.getElementById('generatedText');
-            if (textarea) textarea.value = text;
-
-            const previewToday = document.getElementById('previewToday');
-            const previewFloorLabel = document.getElementById('previewFloorLabel');
-            const previewFloorTotal = document.getElementById('previewFloorTotal');
-            const previewBuildingTotal = document.getElementById('previewBuildingTotal');
-
-            if (previewToday) previewToday.textContent = todayNum;
-            if (previewFloorLabel) previewFloorLabel.textContent = floor;
-            if (previewFloorTotal) previewFloorTotal.textContent = `${projectedFloorTotal} / ${floorTarget}`;
-            if (previewBuildingTotal) previewBuildingTotal.textContent = projectedBuildingTotal.toLocaleString();
+            document.getElementById('previewText').textContent = resultText;
+            document.getElementById('statTodayPreview').textContent = todayQty.toLocaleString();
+            document.getElementById('statFloorPreview').textContent = `${nextFloorTotal.toLocaleString()} / ${currentFloorDesign}`;
+            document.getElementById('statBuildingPreview').textContent = `${nextBuildingTotal.toLocaleString()} / ${BUILDING_TOTAL_DESIGN.toLocaleString()}`;
         }
 
-        function updateHeaderAndSummaryStats() {
-            const total = getBuildingTotal();
-            const totalHtml = `${total.toLocaleString()} <span class="text-xs font-normal text-slate-300">/ ${BUILDING_TARGET_TOTAL.toLocaleString()} 樘</span>`;
-            const totalMobileHtml = `${total.toLocaleString()} <span class="text-[11px] font-normal text-slate-300">/ ${BUILDING_TARGET_TOTAL.toLocaleString()} 樘</span>`;
-
-            const headerEl = document.getElementById('headerTotalCount');
-            if (headerEl) headerEl.innerHTML = totalHtml;
-
-            const headerMobileEl = document.getElementById('headerTotalCountMobile');
-            if (headerMobileEl) headerMobileEl.innerHTML = totalMobileHtml;
-
-            const weeklyCumEl = document.getElementById('weeklyCumulative');
-            if (weeklyCumEl) {
-                weeklyCumEl.textContent = total.toLocaleString();
-            }
-
-            // 計算本日、昨日、本週目前累計、上週完成數量 (依據系統今日日期)
+        function renderWeeklyStats() {
+            const selectedDateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const weekInfo = getWeekRange(selectedDateStr);
             const todayStr = getTodayDateStr();
-            const todayParts = todayStr.split('-').map(Number);
-            const todayObj = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
+            const yesterdayStr = shiftDateStr(todayStr, -1);
+            const currentWeekInfo = getWeekRange(todayStr);
+            const lastWeekRefStr = shiftDateStr(todayStr, -7);
+            const lastWeekInfo = getWeekRange(lastWeekRefStr);
 
-            const yesterdayObj = new Date(todayObj);
-            yesterdayObj.setDate(todayObj.getDate() - 1);
-            const yesterdayStr = `${yesterdayObj.getFullYear()}-${String(yesterdayObj.getMonth() + 1).padStart(2, '0')}-${String(yesterdayObj.getDate()).padStart(2, '0')}`;
+            document.getElementById('weekRangeLabel').textContent = `統計區間：${weekInfo.display}`;
 
-            const lastWeekObj = new Date(todayObj);
-            lastWeekObj.setDate(todayObj.getDate() - 7);
-            const lastWeekStr = `${lastWeekObj.getFullYear()}-${String(lastWeekObj.getMonth() + 1).padStart(2, '0')}-${String(lastWeekObj.getDate()).padStart(2, '0')}`;
+            const weekRecords = appState.records.filter(r => r.date >= weekInfo.startStr && r.date <= weekInfo.endStr);
+            const weeklySubtotal = weekRecords.reduce((sum, r) => sum + Number(r.qty), 0);
+            const buildingTotal = getBuildingTotal();
 
-            const todaySum = appState.records
+            const todayQtyTotal = appState.records
                 .filter(r => r.date === todayStr)
-                .reduce((sum, r) => sum + Number(r.count || 0), 0);
+                .reduce((sum, r) => sum + Number(r.qty), 0);
 
-            const yesterdaySum = appState.records
+            const yesterdayQtyTotal = appState.records
                 .filter(r => r.date === yesterdayStr)
-                .reduce((sum, r) => sum + Number(r.count || 0), 0);
+                .reduce((sum, r) => sum + Number(r.qty), 0);
 
-            const thisWeekData = getWeeklyData(todayStr);
-            const lastWeekData = getWeeklyData(lastWeekStr);
+            const currentWeekTotal = appState.records
+                .filter(r => r.date >= currentWeekInfo.startStr && r.date <= currentWeekInfo.endStr)
+                .reduce((sum, r) => sum + Number(r.qty), 0);
 
-            const headerTodayEl = document.getElementById('headerTodayCount');
-            if (headerTodayEl) headerTodayEl.innerHTML = `${todaySum.toLocaleString()} <span class="text-[10px] font-normal">樘</span>`;
+            const lastWeekTotal = appState.records
+                .filter(r => r.date >= lastWeekInfo.startStr && r.date <= lastWeekInfo.endStr)
+                .reduce((sum, r) => sum + Number(r.qty), 0);
 
-            const headerYesterdayEl = document.getElementById('headerYesterdayCount');
-            if (headerYesterdayEl) headerYesterdayEl.innerHTML = `${yesterdaySum.toLocaleString()} <span class="text-[10px] font-normal">樘</span>`;
+            document.getElementById('weeklySubtotal').textContent = weeklySubtotal.toLocaleString();
+            document.getElementById('weeklyBuildingTotal').textContent = buildingTotal.toLocaleString();
 
-            const headerThisWeekEl = document.getElementById('headerThisWeekCount');
-            if (headerThisWeekEl) headerThisWeekEl.innerHTML = `${thisWeekData.subtotal.toLocaleString()} <span class="text-[10px] font-normal">樘</span>`;
+            const pct = ((buildingTotal / BUILDING_TOTAL_DESIGN) * 100).toFixed(1);
+            document.getElementById('headerTotalCount').innerHTML = `${buildingTotal.toLocaleString()} <span class="text-xs font-normal text-slate-300">/ ${BUILDING_TOTAL_DESIGN.toLocaleString()} 樘</span>`;
+            const pctBadge = document.getElementById('headerPercentBadge');
+            if (pctBadge) pctBadge.textContent = `${pct}%`;
 
-            const headerLastWeekEl = document.getElementById('headerLastWeekCount');
-            if (headerLastWeekEl) headerLastWeekEl.innerHTML = `${lastWeekData.subtotal.toLocaleString()} <span class="text-[10px] font-normal">樘</span>`;
-        }
+            document.getElementById('headerTodayCount').innerHTML = `${todayQtyTotal.toLocaleString()} <span class="text-[11px] font-normal text-slate-400">樘</span>`;
+            document.getElementById('headerYesterdayCount').innerHTML = `${yesterdayQtyTotal.toLocaleString()} <span class="text-[11px] font-normal text-slate-400">樘</span>`;
+            document.getElementById('headerThisWeekCount').innerHTML = `${currentWeekTotal.toLocaleString()} <span class="text-[11px] font-normal text-slate-400">樘</span>`;
+            document.getElementById('headerLastWeekCount').innerHTML = `${lastWeekTotal.toLocaleString()} <span class="text-[11px] font-normal text-slate-400">樘</span>`;
 
-        function copyTextToClipboard(text, successMsg = '已複製到剪貼簿') {
-            if (!text) return;
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(text).then(() => {
-                    showToast(successMsg);
-                }).catch(() => {
-                    fallbackCopyText(text, successMsg);
-                });
+            const floorMap = {};
+            weekRecords.forEach(r => {
+                floorMap[r.floor] = (floorMap[r.floor] || 0) + Number(r.qty);
+            });
+
+            const sortedFloors = sortFloorKeys(Object.keys(floorMap));
+            const badgesContainer = document.getElementById('weeklyFloorsBadges');
+
+            if (sortedFloors.length === 0) {
+                badgesContainer.innerHTML = `<span class="text-xs text-slate-400 italic">此週尚無施工紀錄</span>`;
             } else {
-                fallbackCopyText(text, successMsg);
+                badgesContainer.innerHTML = sortedFloors.map(f => {
+                    const fDone = getFloorTotal(f);
+                    const fTotal = FLOOR_TOTAL_COUNTS[f] || 0;
+                    return `
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                            ${f} <span class="ml-1 text-indigo-600 font-semibold">+${floorMap[f]}</span> <span class="ml-1 text-[10px] text-slate-500 font-normal">(累計${fDone}/${fTotal})</span>
+                        </span>
+                    `;
+                }).join('');
+            }
+
+            const listContainer = document.getElementById('weeklyRecordsList');
+            if (weekRecords.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <p class="text-xs text-slate-400">點擊上方綠色按鈕即可新增並同步本週紀錄</p>
+                    </div>
+                `;
+            } else {
+                const sortedRecords = [...weekRecords].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                listContainer.innerHTML = sortedRecords.map(r => {
+                    const shortDate = r.date.slice(5).replace('-', '/');
+                    return `
+                        <div class="flex items-center justify-between bg-slate-50 hover:bg-slate-100 p-2.5 rounded-xl border border-slate-200/70 transition">
+                            <div class="flex items-center space-x-2.5 min-w-0">
+                                <span class="text-xs font-mono font-semibold text-slate-500 bg-white px-2 py-1 rounded-md border border-slate-200 shrink-0">${shortDate}</span>
+                                <span class="text-sm font-bold text-slate-800 truncate">${r.floor}${r.direction}${r.unitType}單元吊裝</span>
+                            </div>
+                            <div class="flex items-center space-x-2 shrink-0 ml-2">
+                                <span class="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-2 py-1 rounded-lg">+${r.qty}</span>
+                                <button type="button" onclick="deleteRecord('${r.id}')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition" title="刪除此筆紀錄">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
             }
         }
 
-        function fallbackCopyText(text, successMsg) {
-            const temp = document.createElement('textarea');
-            temp.value = text;
-            temp.style.position = 'fixed';
-            temp.style.left = '-9999px';
-            document.body.appendChild(temp);
-            temp.focus();
-            temp.select();
-            try {
-                document.execCommand('copy');
-                showToast(successMsg);
-            } catch (err) {
-                showToast('複製失敗，請手動選取文字複製', true);
-            }
-            document.body.removeChild(temp);
+        function refreshAllUI() {
+            renderSelectors();
+            updatePreview();
+            renderWeeklyStats();
         }
 
-        function copyReportText() {
-            const text = document.getElementById('generatedText')?.value;
-            copyTextToClipboard(text, '已複製回報文字！');
+        // 操作互動函式
+        function selectFloor(floor) {
+            appState.selectedFloor = floor;
+            saveLocalFallback();
+            renderSelectors();
+            updatePreview();
         }
 
+        function selectDirection(dir) {
+            appState.selectedDirection = dir;
+            saveLocalFallback();
+            renderSelectors();
+            updatePreview();
+        }
+
+        function selectType(type) {
+            appState.selectedType = type;
+            saveLocalFallback();
+            renderSelectors();
+            updatePreview();
+        }
+
+        function adjustQuantity(delta) {
+            const input = document.getElementById('todayQtyInput');
+            let current = parseInt(input.value, 10) || 1;
+            let next = current + delta;
+            if (next < 1) next = 1;
+            input.value = next;
+            updatePreview();
+        }
+
+        function setQuantity(val) {
+            document.getElementById('todayQtyInput').value = val;
+            updatePreview();
+        }
+
+        // 記錄進度並複製文字
         async function recordAndCopy() {
-            const floor = appState.selectedFloor;
-            const direction = appState.selectedDirection;
-            const type = appState.selectedType;
-            const dateStr = document.getElementById('recordDate')?.value || getTodayDateStr();
-            const count = parseInt(document.getElementById('todayCount')?.value, 10) || 0;
-
-            if (count <= 0) {
-                showToast('請輸入大於 0 的完成數量', true);
+            const qtyInput = document.getElementById('todayQtyInput');
+            let qty = parseInt(qtyInput.value, 10);
+            if (isNaN(qty) || qty < 1) {
+                showToast('請輸入有效的完成數量 (至少為 1)', true);
                 return;
             }
 
-            const reportText = document.getElementById('generatedText')?.value;
-            copyTextToClipboard(reportText, `已記錄 +${count} 樘並複製文字！`);
+            const dateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const generatedText = document.getElementById('previewText').textContent.trim();
 
+            copyToClipboard(generatedText);
+
+            const newRecordId = `rec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
             const newRecord = {
-                id: `rec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                id: newRecordId,
                 date: dateStr,
-                floor,
-                direction,
-                type,
-                count,
-                isHistoricalImport: false,
+                floor: appState.selectedFloor,
+                direction: appState.selectedDirection,
+                unitType: appState.selectedType,
+                qty: qty,
                 createdBy: currentUser ? currentUser.uid : 'local_user',
                 timestamp: Date.now()
             };
 
+            appState.records.push(newRecord);
+            saveLocalFallback();
+            refreshAllUI();
+            showToast(`已記錄並複製：${generatedText}`);
+
             if (!isOfflineMode && currentUser) {
+                setSyncStatus('syncing', '正在同步至雲端...');
                 try {
-                    await setDoc(doc(getRecordsCollectionRef(), newRecord.id), newRecord);
+                    await setDoc(doc(getRecordsCollectionRef(), newRecordId), newRecord);
+                    setSyncStatus('connected', '雲端已同步 • 多裝置即時協作');
                 } catch (err) {
-                    console.error('寫入雲端紀錄失敗:', err);
-                    showToast('雲端同步失敗，已暫存本機', true);
-                    appState.records.push(newRecord);
-                    saveLocalFallback();
-                    refreshAllUI();
+                    console.error('寫入雲端失敗:', err);
+                    setSyncStatus('offline', '雲端寫入失敗，已暫存於本機');
                 }
-            } else {
-                appState.records.push(newRecord);
-                saveLocalFallback();
-                refreshAllUI();
             }
         }
 
-        async function deleteRecord(recordId) {
+        function copyPreviewOnly() {
+            const generatedText = document.getElementById('previewText').textContent.trim();
+            copyToClipboard(generatedText);
+            showToast(`已複製文字：${generatedText}`);
+        }
+
+        async function deleteRecord(id) {
+            appState.records = appState.records.filter(r => r.id !== id);
+            saveLocalFallback();
+            refreshAllUI();
+            showToast('已刪除該筆紀錄並重新計算累計');
+
             if (!isOfflineMode && currentUser) {
+                setSyncStatus('syncing', '正在同步刪除...');
                 try {
-                    await deleteDoc(doc(getRecordsCollectionRef(), recordId));
-                    showToast('已刪除該筆紀錄並同步更新');
+                    await deleteDoc(doc(getRecordsCollectionRef(), id));
+                    setSyncStatus('connected', '雲端已同步 • 多裝置即時協作');
                 } catch (err) {
                     console.error('刪除雲端紀錄失敗:', err);
-                    showToast('刪除失敗，請稍後再試', true);
+                    setSyncStatus('offline', '雲端同步刪除失敗');
                 }
-            } else {
-                appState.records = appState.records.filter(r => r.id !== recordId);
-                saveLocalFallback();
-                refreshAllUI();
-                showToast('已刪除該筆紀錄');
             }
         }
 
-        function toggleConfirmReset() {
-            const box = document.getElementById('resetConfirmBox');
-            if (box) box.classList.toggle('hidden');
-        }
+        // 日報產生共用邏輯
+        function buildDailyReportText(targetDateStr, labelPrefix = '') {
+            const dayRecords = appState.records.filter(r => r.date === targetDateStr);
+            const dayTotal = dayRecords.reduce((sum, r) => sum + Number(r.qty), 0);
+            const buildingCumulativeAtDate = getBuildingCumulativeUpToDate(targetDateStr);
+            const buildingTotalNow = getBuildingTotal();
+            const pct = ((buildingCumulativeAtDate / BUILDING_TOTAL_DESIGN) * 100).toFixed(1);
+            const formattedDate = targetDateStr.replace(/-/g, '/');
 
-        async function executeResetAll() {
-            const initialRecords = INITIAL_WEEKLY_HISTORY.map((item, idx) => ({
-                id: `init_hist_${idx}`,
-                date: item.date,
-                floor: item.floor,
-                direction: item.direction,
-                type: item.type,
-                count: item.count,
-                isHistoricalImport: true,
-                timestamp: new Date(`${item.date}T12:00:00`).getTime() + idx
-            }));
+            const floorGroup = {};
+            const itemGroup = {};
+            const itemOrder = [];
 
-            appState.baseFloorCounts = { ...INITIAL_BASE_FLOOR_COUNTS };
-            appState.baseBuildingOffset = 0;
-            appState.records = initialRecords;
+            dayRecords.forEach(r => {
+                floorGroup[r.floor] = (floorGroup[r.floor] || 0) + Number(r.qty);
 
-            if (!isOfflineMode && currentUser) {
-                try {
-                    const recordsCol = getRecordsCollectionRef();
-                    const snapshot = await getDocs(recordsCol);
-                    const delPromises = [];
-                    snapshot.forEach(d => delPromises.push(deleteDoc(doc(recordsCol, d.id))));
-                    await Promise.all(delPromises);
-
-                    await setDoc(getConfigDocRef(), {
-                        baseFloorCounts: appState.baseFloorCounts,
-                        baseBuildingOffset: 0,
-                        initialized: true,
-                        updatedAt: Date.now()
-                    });
-
-                    const addPromises = initialRecords.map(rec => setDoc(doc(recordsCol, rec.id), rec));
-                    await Promise.all(addPromises);
-                    showToast('已恢復至初始數據 (1,842 / 2,707 樘)');
-                } catch (err) {
-                    console.error('雲端重置失敗:', err);
-                    showToast('重置失敗', true);
+                const itemKey = `${r.floor}__${r.unitType}`;
+                if (!itemGroup[itemKey]) {
+                    itemGroup[itemKey] = { floor: r.floor, unitType: r.unitType, qty: 0 };
+                    itemOrder.push(itemKey);
                 }
-            } else {
-                saveLocalFallback();
-                refreshAllUI();
-                showToast('已恢復至初始數據 (1,842 / 2,707 樘)');
-            }
-            toggleConfirmReset();
-        }
-
-        // 計算指定日期所屬週別 (週日開始 ~ 週六結束)
-        function getWeekRangeForDate(dateStr) {
-            const parts = dateStr.split('-').map(Number);
-            const target = new Date(parts[0], parts[1] - 1, parts[2]);
-            const dayOfWeek = target.getDay(); // 0 = 週日, 6 = 週六
-
-            const sunday = new Date(target);
-            sunday.setDate(target.getDate() - dayOfWeek);
-
-            const saturday = new Date(sunday);
-            saturday.setDate(sunday.getDate() + 6);
-
-            const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            const shortFmt = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
-
-            return {
-                startStr: fmt(sunday),
-                endStr: fmt(saturday),
-                label: `${shortFmt(sunday)}(日) ~ ${shortFmt(saturday)}(六)`
-            };
-        }
-
-        function getWeeklyData(targetDateStr) {
-            const range = getWeekRangeForDate(targetDateStr);
-            const weekRecords = appState.records
-                .filter(r => r.date >= range.startStr && r.date <= range.endStr)
-                .sort((a, b) => a.date.localeCompare(b.date) || (a.timestamp || 0) - (b.timestamp || 0));
-
-            const subtotal = weekRecords.reduce((sum, r) => sum + Number(r.count || 0), 0);
-            return { range, weekRecords, subtotal };
-        }
-
-        function renderWeeklyStats() {
-            const selectedDate = document.getElementById('recordDate')?.value || getTodayDateStr();
-            const { range, weekRecords, subtotal } = getWeeklyData(selectedDate);
-
-            const rangeDisplay = document.getElementById('weekRangeDisplay');
-            if (rangeDisplay) rangeDisplay.textContent = `週期：${range.label}`;
-
-            const subEl = document.getElementById('weeklySubtotal');
-            if (subEl) subEl.textContent = subtotal.toLocaleString();
-
-            // 統計本週涵蓋的樓層與各層小計
-            const floorMap = {};
-            weekRecords.forEach(r => {
-                floorMap[r.floor] = (floorMap[r.floor] || 0) + Number(r.count || 0);
+                itemGroup[itemKey].qty += Number(r.qty);
             });
 
-            const badgesEl = document.getElementById('weeklyFloorsBadges');
-            if (badgesEl) {
-                const activeFloors = FLOORS.filter(f => floorMap[f] > 0);
-                if (activeFloors.length === 0) {
-                    badgesEl.innerHTML = `<span class="text-xs text-slate-400 italic">本週尚無施工紀錄</span>`;
-                } else {
-                    badgesEl.innerHTML = activeFloors.map(f => `
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            ${f} <span class="ml-1 text-indigo-500">+${floorMap[f]}</span>
-                        </span>
-                    `).join('');
-                }
-            }
+            const sortedFloors = sortFloorKeys(Object.keys(floorGroup));
+            const detailLines = dayRecords.length === 0
+                ? '・無吊裝紀錄'
+                : dayRecords.map(r => {
+                    const fCum = getFloorCumulativeUpToDate(r.floor, targetDateStr);
+                    const fDesign = FLOOR_TOTAL_COUNTS[r.floor] || 0;
+                    return `・${r.floor}${r.direction}${r.unitType}單元吊裝：+${r.qty} 樘 (該層累計 ${fCum}/${fDesign})`;
+                }).join('\n');
 
-            // 渲染明細列表
-            const listEl = document.getElementById('weeklyRecordsList');
-            if (listEl) {
-                if (weekRecords.length === 0) {
-                    listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">此週期尚無吊裝明細</div>`;
-                } else {
-                    listEl.innerHTML = [...weekRecords].reverse().map(r => {
-                        const shortDate = r.date.slice(5).replace('-', '/');
-                        return `
-                            <div class="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 rounded-xl text-xs transition">
-                                <div class="flex items-center space-x-2.5">
-                                    <span class="font-mono font-semibold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">${shortDate}</span>
-                                    <span class="font-bold text-slate-800">${r.floor}${r.direction}向${r.type}</span>
-                                </div>
-                                <div class="flex items-center space-x-2.5">
-                                    <span class="font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">+${r.count} 樘</span>
-                                    <button type="button" onclick="deleteRecord('${r.id}')" title="刪除此筆紀錄" class="text-slate-400 hover:text-rose-600 p-1 transition">
-                                        <i class="fa-regular fa-trash-can"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        `;
-                    }).join('');
-                }
-            }
-        }
+            const floorSummaryText = sortedFloors.length === 0
+                ? '無'
+                : sortedFloors.map(f => {
+                    const fCum = getFloorCumulativeUpToDate(f, targetDateStr);
+                    const fDesign = FLOOR_TOTAL_COUNTS[f] || 0;
+                    return `${f} (+${floorGroup[f]} 樘，累計 ${fCum}/${fDesign})`;
+                }).join('、');
 
-        // 產生指定日期的日報文字並複製
-        function generateAndCopyDailyReport(targetDateStr, labelPrefix = '日報') {
-            const dayRecords = appState.records
-                .filter(r => r.date === targetDateStr)
-                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-
-            const shortDate = targetDateStr.replace(/-/g, '/');
-            const daySubtotal = dayRecords.reduce((sum, r) => sum + Number(r.count || 0), 0);
-            const buildingTotal = getBuildingTotal();
-
-            const lines = [];
-            lines.push(`【${shortDate} 單元吊裝進度日報】`);
-            if (dayRecords.length === 0) {
-                lines.push('・當日無吊裝紀錄');
-            } else {
-                dayRecords.forEach(r => {
-                    const fTotal = getFloorTotal(r.floor);
-                    lines.push(`・${r.floor}${r.direction}向${r.type}單元吊裝(${r.count}/${fTotal}/${buildingTotal})`);
-                });
-            }
-            lines.push(`當日完成小計：${daySubtotal} 樘`);
-            lines.push(`整棟累計完成：${buildingTotal.toLocaleString()} / ${BUILDING_TARGET_TOTAL.toLocaleString()} 樘`);
-            lines.push('=======================================');
-
-            if (dayRecords.length === 0) {
-                lines.push('（當日無施工明細）');
-            } else {
-                // 依「樓層 + 工項」分組，同一天不同樓層、工項分開顯示
-                const grouped = [];
-                const map = {};
-                dayRecords.forEach(r => {
-                    const key = `${r.floor}__${r.type}`;
-                    if (!map[key]) {
-                        map[key] = { floor: r.floor, type: r.type, count: 0 };
-                        grouped.push(map[key]);
-                    }
-                    map[key].count += Number(r.count || 0);
-                });
-
-                // 依樓層順序排序
-                grouped.sort((a, b) => FLOORS.indexOf(a.floor) - FLOORS.indexOf(b.floor));
-
-                grouped.forEach(item => {
+            const bottomItemLines = itemOrder.length === 0
+                ? '無當日施工明細'
+                : itemOrder.map(key => {
+                    const item = itemGroup[key];
                     const floorLabel = formatFloorLabel(item.floor);
-                    const floorDone = getFloorTotal(item.floor);
-                    lines.push(`${floorLabel}${item.type}單元吊裝(當日吊裝/當層已完成數量/總完成：${item.count}/${floorDone}/${buildingTotal})`);
-                });
-            }
+                    const fDone = getFloorCumulativeUpToDate(item.floor, targetDateStr);
+                    return `${floorLabel}${item.unitType}單元吊裝(當日吊裝/當層已完成數量/總完成：${item.qty}/${fDone}/${buildingCumulativeAtDate})`;
+                }).join('\n');
 
-            copyTextToClipboard(lines.join('\n'), `已複製 ${shortDate} ${labelPrefix}！`);
+            const titleTag = labelPrefix ? `【${labelPrefix}】` : '【單元吊裝日報】';
+            return `${titleTag}${formattedDate}\n` +
+                   `當日施工明細：\n${detailLines}\n` +
+                   `當日完成小計：${dayTotal} 樘\n` +
+                   `各層進度更新：${floorSummaryText}\n` +
+                   `整棟累計完成：${buildingCumulativeAtDate.toLocaleString()} / ${BUILDING_TOTAL_DESIGN.toLocaleString()} 樘 (${pct}%)\n` +
+                   `=======================================\n` +
+                   `${bottomItemLines}`;
         }
 
         function copyDailySummary() {
-            const selectedDate = document.getElementById('recordDate')?.value || getTodayDateStr();
-            generateAndCopyDailyReport(selectedDate, '日報');
+            const selectedDateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const summaryText = buildDailyReportText(selectedDateStr, '單元吊裝日報');
+            copyToClipboard(summaryText);
+            showToast(`已複製 ${selectedDateStr.slice(5).replace('-', '/')} 日報明細`);
         }
 
-        function copyYesterdayDailySummary() {
-            const selectedDate = document.getElementById('recordDate')?.value || getTodayDateStr();
-            const parts = selectedDate.split('-').map(Number);
-            const d = new Date(parts[0], parts[1] - 1, parts[2]);
-            d.setDate(d.getDate() - 1);
-            const yStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            generateAndCopyDailyReport(yStr, '昨日日報');
+        function copyYesterdaySummary() {
+            const selectedDateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const yesterdayStr = shiftDateStr(selectedDateStr, -1);
+            const summaryText = buildDailyReportText(yesterdayStr, '單元吊裝昨日日報');
+            copyToClipboard(summaryText);
+            showToast(`已複製昨日 (${yesterdayStr.slice(5).replace('-', '/')}) 日報明細`);
         }
 
-        // 產生指定日期所屬週別的週報並複製
-        function generateAndCopyWeeklyReport(targetDateStr, periodWord = '本週') {
-            const { range, weekRecords, subtotal } = getWeeklyData(targetDateStr);
-            const buildingTotal = getBuildingTotal();
+        // 週報產生共用邏輯
+        function buildWeeklyReportText(refDateStr, titleLabel = '單元吊裝週報') {
+            const weekInfo = getWeekRange(refDateStr);
+            const weekRecords = appState.records.filter(r => r.date >= weekInfo.startStr && r.date <= weekInfo.endStr);
+            const weeklySubtotal = weekRecords.reduce((sum, r) => sum + Number(r.qty), 0);
+            const buildingCumulativeAtWeekEnd = getBuildingCumulativeUpToDate(weekInfo.endStr);
+            const pct = ((buildingCumulativeAtWeekEnd / BUILDING_TOTAL_DESIGN) * 100).toFixed(1);
 
-            const lines = [];
-            lines.push(`【單元吊裝進度週報】${range.label}`);
+            const detailGroup = {};
+            weekRecords.forEach(r => {
+                const key = `${r.floor}__${r.direction}__${r.unitType}`;
+                if (!detailGroup[key]) {
+                    detailGroup[key] = {
+                        floor: r.floor,
+                        direction: r.direction,
+                        unitType: r.unitType,
+                        qty: 0
+                    };
+                }
+                detailGroup[key].qty += Number(r.qty);
+            });
 
-            if (weekRecords.length === 0) {
-                lines.push(`・${periodWord}尚無吊裝紀錄`);
-            } else {
-                // 依「樓層 + 方向 + 工項」分組加總
-                const groupedMap = {};
-                weekRecords.forEach(r => {
-                    const key = `${r.floor}__${r.direction}__${r.type}`;
-                    if (!groupedMap[key]) {
-                        groupedMap[key] = {
-                            floor: r.floor,
-                            direction: r.direction,
-                            type: r.type,
-                            count: 0
-                        };
-                    }
-                    groupedMap[key].count += Number(r.count || 0);
-                });
+            const sortedItems = Object.values(detailGroup).sort((a, b) => {
+                const fDiff = FLOORS.indexOf(a.floor) - FLOORS.indexOf(b.floor);
+                if (fDiff !== 0) return fDiff;
+                const dDiff = DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
+                if (dDiff !== 0) return dDiff;
+                return UNIT_TYPES.indexOf(a.unitType) - UNIT_TYPES.indexOf(b.unitType);
+            });
 
-                const sortedItems = Object.values(groupedMap).sort((a, b) => {
-                    const fDiff = FLOORS.indexOf(a.floor) - FLOORS.indexOf(b.floor);
-                    if (fDiff !== 0) return fDiff;
-                    const dDiff = DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
-                    if (dDiff !== 0) return dDiff;
-                    return WORK_TYPES.indexOf(a.type) - WORK_TYPES.indexOf(b.type);
-                });
-
-                sortedItems.forEach(item => {
+            const detailLinesText = sortedItems.length === 0
+                ? '・無完成樓層'
+                : sortedItems.map(item => {
                     const floorLabel = formatFloorLabel(item.floor);
-                    const fDone = getFloorTotal(item.floor);
-                    const fTarget = FLOOR_TARGET_TOTALS[item.floor] || 0;
-                    lines.push(`・${floorLabel}${item.direction}向${item.type}單元吊裝${periodWord}+${item.count}樘，累計${fDone}/${fTarget}`);
-                });
-            }
+                    const fDone = getFloorCumulativeUpToDate(item.floor, weekInfo.endStr);
+                    const fTotal = FLOOR_TOTAL_COUNTS[item.floor] || 0;
+                    return `・${floorLabel}${item.direction}${item.unitType}單元吊裝本週+${item.qty}樘，累計${fDone}/${fTotal}`;
+                }).join('\n');
 
-            lines.push(`${periodWord}完成小計：${subtotal} 樘`);
-            lines.push(`整棟累計完成：${buildingTotal.toLocaleString()} / ${BUILDING_TARGET_TOTAL.toLocaleString()} 樘`);
-
-            copyTextToClipboard(lines.join('\n'), `已複製${periodWord}週報！`);
+            return `【${titleLabel}】${weekInfo.display}\n` +
+                   `本週施工明細：\n${detailLinesText}\n` +
+                   `本週完成數量小計：${weeklySubtotal} 樘\n` +
+                   `整棟累計完成：${buildingCumulativeAtWeekEnd.toLocaleString()} / ${BUILDING_TOTAL_DESIGN.toLocaleString()} 樘 (${pct}%)`;
         }
 
         function copyWeeklySummary() {
-            const selectedDate = document.getElementById('recordDate')?.value || getTodayDateStr();
-            generateAndCopyWeeklyReport(selectedDate, '本週');
+            const selectedDateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const summaryText = buildWeeklyReportText(selectedDateStr, '單元吊裝週報');
+            copyToClipboard(summaryText);
+            showToast('已複製本週詳細施工週報');
         }
 
-        function copyLastWeekSummary() {
-            const selectedDate = document.getElementById('recordDate')?.value || getTodayDateStr();
-            const parts = selectedDate.split('-').map(Number);
-            const d = new Date(parts[0], parts[1] - 1, parts[2]);
-            d.setDate(d.getDate() - 7);
-            const lastWeekDateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            generateAndCopyWeeklyReport(lastWeekDateStr, '上週');
+        function copyLastWeeklySummary() {
+            const selectedDateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const lastWeekRefStr = shiftDateStr(selectedDateStr, -7);
+            const summaryText = buildWeeklyReportText(lastWeekRefStr, '單元吊裝上週週報');
+            copyToClipboard(summaryText);
+            showToast('已複製上週詳細施工週報');
         }
 
+        // 複製月報
         function copyMonthlySummary() {
-            const selectedDate = document.getElementById('recordDate')?.value || getTodayDateStr();
-            const yearMonth = selectedDate.slice(0, 7); // YYYY-MM
-            const [y, m] = yearMonth.split('-');
+            const selectedDateStr = document.getElementById('workDate').value || getTodayDateStr();
+            const yearMonth = selectedDateStr.slice(0, 7);
+            const [yearStr, monthStr] = yearMonth.split('-');
+            const monthEndStr = `${yearMonth}-31`;
 
             const monthRecords = appState.records.filter(r => r.date.startsWith(yearMonth));
-            const monthSubtotal = monthRecords.reduce((sum, r) => sum + Number(r.count || 0), 0);
-            const buildingTotal = getBuildingTotal();
+            const monthlySubtotal = monthRecords.reduce((sum, r) => sum + Number(r.qty), 0);
+            const buildingCumulativeAtMonthEnd = getBuildingCumulativeUpToDate(monthEndStr);
+            const pct = ((buildingCumulativeAtMonthEnd / BUILDING_TOTAL_DESIGN) * 100).toFixed(1);
 
-            const lines = [];
-            lines.push(`【${y}年${Number(m)}月 單元吊裝進度月報】`);
+            const detailGroup = {};
+            monthRecords.forEach(r => {
+                const key = `${r.floor}__${r.direction}__${r.unitType}`;
+                if (!detailGroup[key]) {
+                    detailGroup[key] = {
+                        floor: r.floor,
+                        direction: r.direction,
+                        unitType: r.unitType,
+                        qty: 0
+                    };
+                }
+                detailGroup[key].qty += Number(r.qty);
+            });
 
-            if (monthRecords.length === 0) {
-                lines.push('・本月尚無吊裝紀錄');
-            } else {
-                const groupedMap = {};
-                monthRecords.forEach(r => {
-                    const key = `${r.floor}__${r.direction}__${r.type}`;
-                    if (!groupedMap[key]) {
-                        groupedMap[key] = {
-                            floor: r.floor,
-                            direction: r.direction,
-                            type: r.type,
-                            count: 0
-                        };
-                    }
-                    groupedMap[key].count += Number(r.count || 0);
-                });
+            const sortedItems = Object.values(detailGroup).sort((a, b) => {
+                const fDiff = FLOORS.indexOf(a.floor) - FLOORS.indexOf(b.floor);
+                if (fDiff !== 0) return fDiff;
+                const dDiff = DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
+                if (dDiff !== 0) return dDiff;
+                return UNIT_TYPES.indexOf(a.unitType) - UNIT_TYPES.indexOf(b.unitType);
+            });
 
-                const sortedItems = Object.values(groupedMap).sort((a, b) => {
-                    const fDiff = FLOORS.indexOf(a.floor) - FLOORS.indexOf(b.floor);
-                    if (fDiff !== 0) return fDiff;
-                    const dDiff = DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
-                    if (dDiff !== 0) return dDiff;
-                    return WORK_TYPES.indexOf(a.type) - WORK_TYPES.indexOf(b.type);
-                });
-
-                sortedItems.forEach(item => {
+            const detailLinesText = sortedItems.length === 0
+                ? '・本月尚無吊裝紀錄'
+                : sortedItems.map(item => {
                     const floorLabel = formatFloorLabel(item.floor);
-                    const fDone = getFloorTotal(item.floor);
-                    const fTarget = FLOOR_TARGET_TOTALS[item.floor] || 0;
-                    lines.push(`・${floorLabel}${item.direction}向${item.type}單元吊裝本月+${item.count}樘，累計${fDone}/${fTarget}`);
-                });
-            }
+                    const fDone = getFloorCumulativeUpToDate(item.floor, monthEndStr);
+                    const fTotal = FLOOR_TOTAL_COUNTS[item.floor] || 0;
+                    return `・${floorLabel}${item.direction}${item.unitType}單元吊裝本月+${item.qty}樘，累計${fDone}/${fTotal}`;
+                }).join('\n');
 
-            lines.push(`本月完成小計：${monthSubtotal} 樘`);
-            lines.push(`整棟累計完成：${buildingTotal.toLocaleString()} / ${BUILDING_TARGET_TOTAL.toLocaleString()} 樘`);
+            const summaryText = `【單元吊裝月報】${yearStr}年${Number(monthStr)}月份\n` +
+                                `本月施工明細：\n${detailLinesText}\n` +
+                                `本月完成數量小計：${monthlySubtotal} 樘\n` +
+                                `整棟累計完成：${buildingCumulativeAtMonthEnd.toLocaleString()} / ${BUILDING_TOTAL_DESIGN.toLocaleString()} 樘 (${pct}%)`;
 
-            copyTextToClipboard(lines.join('\n'), `已複製 ${Number(m)} 月月報！`);
+            copyToClipboard(summaryText);
+            showToast(`已複製 ${yearStr}年${Number(monthStr)}月 詳細月報`);
         }
 
-        let toastTimer = null;
+        // 跨平台剪貼簿複製
+        function copyToClipboard(text) {
+            const hiddenArea = document.getElementById('hiddenCopyArea');
+            hiddenArea.value = text;
+            hiddenArea.select();
+            hiddenArea.setSelectionRange(0, 99999);
+
+            let success = false;
+            try {
+                success = document.execCommand('copy');
+            } catch (err) {
+                console.warn('execCommand 複製失敗:', err);
+            }
+
+            if (!success && navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).catch(e => console.warn('Clipboard API 失敗:', e));
+            }
+        }
+
+        // 基準值校正 Modal 控制
+        function toggleBaselineModal() {
+            const modal = document.getElementById('baselineModal');
+            const isHidden = modal.classList.contains('hidden');
+
+            if (isHidden) {
+                const grid = document.getElementById('baselineInputsGrid');
+                grid.innerHTML = FLOORS.map(floor => {
+                    const val = appState.baselines[floor] || 0;
+                    const totalDesign = FLOOR_TOTAL_COUNTS[floor] || 0;
+                    return `
+                        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                            <div>
+                                <label class="text-xs font-bold text-slate-700 block">${floor}</label>
+                                <span class="text-[10px] text-slate-400">總數 ${totalDesign}</span>
+                            </div>
+                            <input type="number" id="base_input_${floor}" inputmode="numeric" min="0" value="${val}" 
+                                class="w-16 text-right text-sm font-bold bg-white border border-slate-300 rounded-lg p-1.5 focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    `;
+                }).join('');
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        async function saveBaselines() {
+            const newBaselines = {};
+            FLOORS.forEach(floor => {
+                const input = document.getElementById(`base_input_${floor}`);
+                const val = parseInt(input.value, 10);
+                newBaselines[floor] = isNaN(val) || val < 0 ? 0 : val;
+            });
+
+            appState.baselines = newBaselines;
+            saveLocalFallback();
+            refreshAllUI();
+            toggleBaselineModal();
+            showToast('各樓層歷史基準值已更新！');
+
+            if (!isOfflineMode && currentUser) {
+                setSyncStatus('syncing', '正在同步基準值至雲端...');
+                try {
+                    await setDoc(getSettingsDocRef(), {
+                        initialized: true,
+                        baselines: newBaselines,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                    setSyncStatus('connected', '雲端已同步 • 多裝置即時協作');
+                } catch (err) {
+                    console.error('同步基準值失敗:', err);
+                    setSyncStatus('offline', '雲端同步失敗，已暫存本機');
+                }
+            }
+        }
+
+        // 恢復初始數據控制
+        function toggleConfirmReset() {
+            const box = document.getElementById('resetConfirmBox');
+            box.classList.toggle('hidden');
+        }
+
+        async function executeResetAll() {
+            appState.dataVersion = DATA_SCHEMA_VERSION;
+            appState.baselines = { ...DEFAULT_BASELINES };
+            appState.records = [...DEFAULT_INITIAL_RECORDS];
+            saveLocalFallback();
+            refreshAllUI();
+            toggleConfirmReset();
+            showToast('已恢復為最新初始數據 (1,886 / 2,707 樘)');
+
+            if (!isOfflineMode && currentUser) {
+                setSyncStatus('syncing', '正在重置雲端資料...');
+                try {
+                    await setDoc(getSettingsDocRef(), {
+                        initialized: true,
+                        dataVersion: DATA_SCHEMA_VERSION,
+                        baselines: { ...DEFAULT_BASELINES },
+                        updatedAt: Date.now()
+                    });
+
+                    const recordsCol = getRecordsCollectionRef();
+                    const existingSnap = await getDocs(recordsCol);
+                    const deletePromises = [];
+                    existingSnap.forEach(d => deletePromises.push(deleteDoc(doc(recordsCol, d.id))));
+                    await Promise.all(deletePromises);
+
+                    const addPromises = DEFAULT_INITIAL_RECORDS.map(rec =>
+                        setDoc(doc(recordsCol, rec.id), rec)
+                    );
+                    await Promise.all(addPromises);
+
+                    setSyncStatus('connected', '雲端已同步 • 多裝置即時協作');
+                } catch (err) {
+                    console.error('重置雲端資料失敗:', err);
+                    setSyncStatus('offline', '重置雲端資料失敗');
+                }
+            }
+        }
+
+        // Toast 提示控制
+        let toastTimeout;
         function showToast(message, isError = false) {
             const toast = document.getElementById('toastNotification');
             const msgEl = document.getElementById('toastMessage');
             const iconEl = document.getElementById('toastIcon');
-            if (!toast || !msgEl || !iconEl) return;
 
             msgEl.textContent = message;
-            iconEl.className = isError
-                ? 'fa-solid fa-circle-exclamation text-rose-400'
-                : 'fa-solid fa-circle-check text-emerald-400';
+            if (isError) {
+                iconEl.className = 'fa-solid fa-circle-exclamation text-rose-400 text-base';
+            } else {
+                iconEl.className = 'fa-solid fa-circle-check text-emerald-400 text-base';
+            }
 
-            toast.classList.remove('translate-y-20', 'opacity-0');
-            if (toastTimer) clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toast.classList.add('translate-y-20', 'opacity-0');
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-4');
             }, 2600);
         }
 
-        function refreshAllUI() {
-            renderFloorButtons();
-            renderDirectionButtons();
-            renderTypeButtons();
-            syncCalibrationInputs();
-            updatePreviewText();
-            updateHeaderAndSummaryStats();
-            renderWeeklyStats();
-        }
-
+        // Firebase 雲端資料庫連線與即時同步設定
         async function setupFirestoreSync() {
             try {
-                const configDocRef = getConfigDocRef();
-                const configSnap = await getDoc(configDocRef);
-
-                // 若雲端為全新空資料庫，寫入初始基準與明細
-                if (!configSnap.exists() || !configSnap.data()?.initialized) {
-                    await setDoc(configDocRef, {
-                        baseFloorCounts: INITIAL_BASE_FLOOR_COUNTS,
-                        baseBuildingOffset: 0,
-                        initialized: true,
-                        updatedAt: Date.now()
-                    });
-
-                    const recordsCol = getRecordsCollectionRef();
-                    const initialWrites = appState.records.map(rec =>
-                        setDoc(doc(recordsCol, rec.id), {
-                            ...rec,
-                            createdBy: currentUser.uid
-                        })
-                    );
-                    await Promise.all(initialWrites);
+                let firebaseConfig = null;
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                } else if (CUSTOM_FIREBASE_CONFIG && CUSTOM_FIREBASE_CONFIG.apiKey) {
+                    firebaseConfig = CUSTOM_FIREBASE_CONFIG;
                 }
 
-                // 監聽基準值設定變更
-                onSnapshot(configDocRef, (docSnap) => {
+                if (!firebaseConfig) {
+                    isOfflineMode = true;
+                    setSyncStatus('offline', '離線本機模式 (未設定雲端金鑰)');
+                    document.getElementById('fullUserIdDisplay').textContent = '離線單機模式（如需多裝置同步，請填入 Firebase 設定金鑰）';
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                if (!currentUser) {
+                    isOfflineMode = true;
+                    setSyncStatus('offline', '驗證失敗，已切換至離線模式');
+                    return;
+                }
+
+                document.getElementById('fullUserIdDisplay').textContent = currentUser.uid;
+                setSyncStatus('syncing', '正在載入雲端進度...');
+
+                const settingsRef = getSettingsDocRef();
+                const settingsSnap = await getDoc(settingsRef);
+
+                if (!settingsSnap.exists() || settingsSnap.data()?.dataVersion !== DATA_SCHEMA_VERSION) {
+                    await setDoc(settingsRef, {
+                        initialized: true,
+                        dataVersion: DATA_SCHEMA_VERSION,
+                        baselines: { ...DEFAULT_BASELINES },
+                        updatedAt: Date.now()
+                    });
+                    const recordsCol = getRecordsCollectionRef();
+                    const existingSnap = await getDocs(recordsCol);
+                    const delPromises = [];
+                    existingSnap.forEach(d => delPromises.push(deleteDoc(doc(recordsCol, d.id))));
+                    await Promise.all(delPromises);
+
+                    const initPromises = DEFAULT_INITIAL_RECORDS.map(rec =>
+                        setDoc(doc(recordsCol, rec.id), rec)
+                    );
+                    await Promise.all(initPromises);
+                }
+
+                onSnapshot(settingsRef, (docSnap) => {
                     if (docSnap.exists()) {
                         const data = docSnap.data();
-                        if (data.baseFloorCounts) {
-                            appState.baseFloorCounts = { ...INITIAL_BASE_FLOOR_COUNTS, ...data.baseFloorCounts };
+                        if (data.baselines) {
+                            appState.baselines = { ...DEFAULT_BASELINES, ...data.baselines };
+                            saveLocalFallback();
+                            refreshAllUI();
                         }
-                        if (typeof data.baseBuildingOffset === 'number') {
-                            appState.baseBuildingOffset = data.baseBuildingOffset;
-                        }
-                        saveLocalFallback();
-                        refreshAllUI();
                     }
                 }, (err) => {
-                    console.error('監聽設定檔錯誤:', err);
+                    console.error('監聽基準值錯誤:', err);
                     setSyncStatus('offline', '權限不足：請檢查 Firestore 安全規則');
                 });
 
-                // 監聽施工明細即時變更
                 onSnapshot(getRecordsCollectionRef(), (querySnapshot) => {
                     const cloudRecords = [];
                     querySnapshot.forEach((docSnap) => {
@@ -1405,104 +1934,84 @@
                     setSyncStatus('offline', '權限不足：請檢查 Firestore 安全規則');
                 });
 
-            } catch (err) {
-                console.error('初始化 Firestore 同步失敗:', err);
-                isOfflineMode = true;
-                setSyncStatus('offline', '離線本機模式 (雲端讀取失敗)');
-            }
-        }
-
-        async function initApp() {
-            // 1. 先載入並自動繼承本機快取資料
-            loadLocalFallback();
-
-            // 2. 設定預設日期與事件監聽
-            const dateInput = document.getElementById('recordDate');
-            if (dateInput && !dateInput.value) {
-                dateInput.value = getTodayDateStr();
-            }
-            if (dateInput) {
-                dateInput.addEventListener('change', () => renderWeeklyStats());
-            }
-
-            const countInput = document.getElementById('todayCount');
-            if (countInput) {
-                countInput.addEventListener('input', () => updatePreviewText());
-            }
-
-            // 立即渲染初始畫面
-            refreshAllUI();
-
-            // 3. 判斷是否有 Firebase 設定（內建環境或使用者自訂金鑰）
-            let firebaseConfig = null;
-            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                try {
-                    firebaseConfig = JSON.parse(__firebase_config);
-                } catch (e) {
-                    console.warn('解析內建 Firebase 設定失敗:', e);
-                }
-            } else if (CUSTOM_FIREBASE_CONFIG && CUSTOM_FIREBASE_CONFIG.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
-                firebaseConfig = CUSTOM_FIREBASE_CONFIG;
-            }
-
-            if (!firebaseConfig) {
-                isOfflineMode = true;
-                setSyncStatus('offline', '離線本機模式 (資料已自動本機永久保存)');
-                const userIdEl = document.getElementById('displayUserId');
-                if (userIdEl) userIdEl.textContent = '本機單機模式 (未設定雲端金鑰)';
-                return;
-            }
-
-            // 4. 啟動 Firebase 雲端連線
-            try {
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
-
-                onAuthStateChanged(auth, async (user) => {
-                    if (user) {
-                        currentUser = user;
-                        isOfflineMode = false;
-                        const userIdEl = document.getElementById('displayUserId');
-                        if (userIdEl) userIdEl.textContent = user.uid;
-                        await setupFirestoreSync();
-                    }
+                onSnapshot(getWhiteboardCollectionRef(), (querySnapshot) => {
+                    const cloudStrokes = [];
+                    querySnapshot.forEach((docSnap) => {
+                        cloudStrokes.push({ id: docSnap.id, ...docSnap.data() });
+                    });
+                    wbStrokes = cloudStrokes;
+                    updateWhiteboardBadge();
+                    saveLocalWhiteboard();
+                    redrawWhiteboard();
+                }, (err) => {
+                    console.error('監聽白板筆畫錯誤:', err);
                 });
+
             } catch (err) {
-                console.error('Firebase 驗證連線失敗:', err);
+                console.error('Firebase 初始化例外:', err);
                 isOfflineMode = true;
-                const msg = err?.code === 'auth/operation-not-allowed'
-                    ? '雲端驗證失敗：請至 Firebase 後台開啟匿名登入'
-                    : '離線本機模式 (雲端連線失敗)';
-                setSyncStatus('offline', msg);
-                const userIdEl = document.getElementById('displayUserId');
-                if (userIdEl) userIdEl.textContent = '離線狀態';
+                if (err?.code === 'auth/operation-not-allowed') {
+                    setSyncStatus('offline', '請至 Firebase 後台開啟「匿名登入」');
+                } else {
+                    setSyncStatus('offline', '雲端連線異常，已切換為本機模式');
+                }
             }
         }
 
-        // 掛載全域函式供 HTML onclick 呼叫
-        window.adjustCount = adjustCount;
-        window.toggleCalibration = toggleCalibration;
-        window.updateBaseStats = updateBaseStats;
-        window.copyReportText = copyReportText;
+        // 初始化應用程式
+        async function initApp() {
+            loadLocalFallback();
+            loadLocalWhiteboard();
+            setupWhiteboardEvents();
+
+            const dateInput = document.getElementById('workDate');
+            dateInput.value = getTodayDateStr();
+            dateInput.addEventListener('change', () => {
+                renderWeeklyStats();
+            });
+
+            const qtyInput = document.getElementById('todayQtyInput');
+            qtyInput.addEventListener('input', updatePreview);
+            qtyInput.addEventListener('blur', () => {
+                if (!qtyInput.value || parseInt(qtyInput.value, 10) < 1) {
+                    qtyInput.value = 1;
+                    updatePreview();
+                }
+            });
+
+            refreshAllUI();
+            await setupFirestoreSync();
+        }
+
+        // 將 HTML 行內事件所需的函式掛載至全域 window
+        window.selectFloor = selectFloor;
+        window.selectDirection = selectDirection;
+        window.selectType = selectType;
+        window.adjustQuantity = adjustQuantity;
+        window.setQuantity = setQuantity;
         window.recordAndCopy = recordAndCopy;
+        window.copyPreviewOnly = copyPreviewOnly;
+        window.deleteRecord = deleteRecord;
         window.copyDailySummary = copyDailySummary;
-        window.copyYesterdayDailySummary = copyYesterdayDailySummary;
+        window.copyYesterdaySummary = copyYesterdaySummary;
         window.copyWeeklySummary = copyWeeklySummary;
-        window.copyLastWeekSummary = copyLastWeekSummary;
+        window.copyLastWeeklySummary = copyLastWeeklySummary;
         window.copyMonthlySummary = copyMonthlySummary;
+        window.toggleBaselineModal = toggleBaselineModal;
+        window.saveBaselines = saveBaselines;
         window.toggleConfirmReset = toggleConfirmReset;
         window.executeResetAll = executeResetAll;
-        window.deleteRecord = deleteRecord;
         window.exportBackupData = exportBackupData;
         window.triggerImportBackup = triggerImportBackup;
         window.handleImportBackup = handleImportBackup;
+        window.switchMainTab = switchMainTab;
+        window.setWbColor = setWbColor;
+        window.setWbSize = setWbSize;
+        window.toggleWbPenOnly = toggleWbPenOnly;
+        window.undoWhiteboardStroke = undoWhiteboardStroke;
+        window.toggleConfirmClearWb = toggleConfirmClearWb;
+        window.executeClearWhiteboard = executeClearWhiteboard;
+        window.downloadWhiteboardImage = downloadWhiteboardImage;
 
         // 啟動應用程式
         window.addEventListener('DOMContentLoaded', initApp);
