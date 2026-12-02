@@ -131,33 +131,33 @@
         </div>
       </div>
 
-      <!-- 第二列：總體進度條 + 區域切換與篩選控制 -->
+      <!-- 第二列：區域分頁切換 + 總體進度條與樓層篩選控制 -->
       <div class="mt-3 pt-3 border-t border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <!-- 區域分頁切換 (對應 Excel 3個分頁，含三周工項摘要) -->
+        <!-- 分頁切換（第一頁：三周進度 + 全部區域 + Excel 3個分頁） -->
         <div id="zoneTabsContainer" class="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5">
           <!-- 由 JS 動態產生 -->
         </div>
 
         <!-- 右側：進度統計 + 樓層快速篩選與排序 -->
-        <div class="flex flex-wrap items-center gap-2 sm:gap-3 justify-between lg:justify-end">
-          <div class="flex items-center gap-2.5 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-slate-800">
-            <span class="text-xs text-slate-400">總進度</span>
-            <div class="w-20 sm:w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between lg:justify-end gap-3">
+          <div class="flex items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-1.5">
+            <span class="text-xs text-slate-400 shrink-0">總進度</span>
+            <div class="w-24 sm:w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
               <div id="overallProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-300" style="width: 0%"></div>
             </div>
-            <span id="overallProgressText" class="text-xs font-bold text-emerald-400 tabular-nums">0% (0/0)</span>
+            <span id="overallProgressText" class="text-xs font-bold text-emerald-400 tabular-nums shrink-0">0% (0/0)</span>
           </div>
 
-          <div class="flex items-center gap-1.5">
+          <div id="floorControlsWrap" class="flex items-center gap-1.5">
             <select id="floorJumpSelect" class="bg-slate-800 text-slate-200 text-xs sm:text-sm rounded-xl border border-slate-700 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
               <option value="ALL">全部樓層</option>
             </select>
 
-            <button id="btnToggleSort" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm transition cursor-pointer" title="切換樓層排序">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <button id="btnToggleSort" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm font-medium transition cursor-pointer" title="切換樓層排序方向">
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
               </svg>
-              <span id="sortLabel">1F→27F</span>
+              <span id="sortLabel" class="tabular-nums">1F→27F</span>
             </button>
           </div>
         </div>
@@ -165,12 +165,21 @@
     </div>
   </header>
 
-  <!-- ==================== 主內容區：各樓層進度卡片 ==================== -->
-  <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
-    <div id="loadingOverlay" class="flex flex-col items-center justify-center py-20 text-slate-400">
-      <div class="w-10 h-10 border-4 border-slate-700 border-t-emerald-500 rounded-full animate-spin mb-3"></div>
-      <p class="text-sm">正在載入樓層進度資料...</p>
-    </div>
+  <!-- ==================== 主內容區：獨立三周進度分頁 + 各樓層進度卡片 ==================== -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+    <!-- 第一分頁：獨立三周進度總覽（上周、本周、下周，清楚列出區域、樓層、工項） -->
+    <section id="threeWeekPanel" class="bg-slate-900/90 border border-slate-800 rounded-2xl shadow-lg overflow-hidden">
+      <div class="px-4 py-3 bg-slate-800/50 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          <h2 class="text-sm sm:text-base font-bold text-white tracking-wide">三周進度總覽（上周 ‧ 本周 ‧ 下周）</h2>
+        </div>
+        <span class="text-xs text-slate-400">點擊任一工項可直接跳至該區域與樓層</span>
+      </div>
+      <div id="threeWeekGrid" class="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+        <!-- 由 JS 動態產生上周、本周、下周卡片 -->
+      </div>
+    </section>
 
     <div id="floorsContainer" class="space-y-4 hidden"></div>
   </main>
@@ -360,13 +369,19 @@
 
   <!-- ==================== 核心邏輯與 Firebase 雲端同步 ==================== -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
     // =========================================================================
     // 1. 常數、預設樓層與三區結構、全域狀態
     // =========================================================================
+    // 直接寫入您的 fubonid Firebase 金鑰
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBtc-oF__C1fDaw3ns_BeCIB534TVf1L3Y",
+      authDomain: "fubonid.firebaseapp.com",
+      projectId: "fubonid",
+      storageBucket: "fubonid.firebasestorage.app",
+      messagingSenderId: "346379118283",
+      appId: "1:346379118283:web:5b75bd494b3730855d1d4e"
+    };
+
     const HANDOVER_TASK_ID = "t_handover";
     const DEFAULT_FLOORS = Array.from({ length: 27 }, (_, i) => `${i + 1}F`);
     const LOCAL_STORAGE_KEY = "renovation_tracker_state_v2";
@@ -544,7 +559,7 @@
       },
       floorsData: buildDefaultFloorsData(DEFAULT_FLOORS, DEFAULT_ZONES),
       floorPlans: {},
-      activeZoneFilter: "ALL",
+      activeZoneFilter: "THREE_WEEK", // 預設第一頁為「三周進度」分頁
       floorFilter: "ALL",
       sortDesc: false, // 預設 1F -> 27F
       activeFloorPlanFloor: null,
@@ -553,10 +568,12 @@
       cloudReady: false
     };
 
-    // Firebase 參考
+    // Firebase 參考（採背景動態載入，避免阻塞首頁開啟速度）
     let db = null;
     let auth = null;
+    let fb = null;
     let appId = "fubon-renovation-v1";
+    let deleteConfirmTimer = null;
     const remarkTimers = new Map();
 
     // =========================================================================
@@ -669,27 +686,27 @@
     }
 
     function getMetaDocRef() {
-      return doc(db, "artifacts", appId, "public", "data", "renovation_meta", "config");
+      return fb.doc(db, "artifacts", appId, "public", "data", "renovation_meta", "config");
     }
 
     function getFloorsColRef() {
-      return collection(db, "artifacts", appId, "public", "data", "renovation_floors");
+      return fb.collection(db, "artifacts", appId, "public", "data", "renovation_floors");
     }
 
     function getFloorDocRef(floorName) {
-      return doc(db, "artifacts", appId, "public", "data", "renovation_floors", floorName);
+      return fb.doc(db, "artifacts", appId, "public", "data", "renovation_floors", floorName);
     }
 
     function getFloorPlanDocRef(floorName) {
-      return doc(db, "artifacts", appId, "public", "data", "renovation_floorplans", floorName);
+      return fb.doc(db, "artifacts", appId, "public", "data", "renovation_floorplans", floorName);
     }
 
     async function persistMeta() {
       state.meta.updatedAt = Date.now();
       saveLocalCache();
-      if (!state.cloudEnabled || !db) return;
+      if (!state.cloudEnabled || !db || !fb) return;
       try {
-        await setDoc(getMetaDocRef(), state.meta);
+        await fb.setDoc(getMetaDocRef(), state.meta);
       } catch (err) {
         console.error("同步 Meta 失敗:", err);
         showToast("雲端同步失敗，已暫存本機", "error");
@@ -698,11 +715,11 @@
 
     async function persistFloor(floorName) {
       saveLocalCache();
-      if (!state.cloudEnabled || !db) return;
+      if (!state.cloudEnabled || !db || !fb) return;
       try {
         const floorObj = state.floorsData[floorName];
         if (floorObj) {
-          await setDoc(getFloorDocRef(floorName), floorObj);
+          await fb.setDoc(getFloorDocRef(floorName), floorObj);
         }
       } catch (err) {
         console.error(`同步樓層 ${floorName} 失敗:`, err);
@@ -712,18 +729,17 @@
 
     async function persistTaskField(floorName, zoneId, taskId, updates) {
       saveLocalCache();
-      if (!state.cloudEnabled || !db) return;
+      if (!state.cloudEnabled || !db || !fb) return;
       try {
         const floorRef = getFloorDocRef(floorName);
         const payload = {};
         Object.entries(updates).forEach(([k, v]) => {
           payload[`zones.${zoneId}.tasks.${taskId}.${k}`] = v;
         });
-        await updateDoc(floorRef, payload);
+        await fb.updateDoc(floorRef, payload);
       } catch (err) {
-        // 若該樓層文件尚未存在於雲端，退回整份寫入
         try {
-          await setDoc(getFloorDocRef(floorName), state.floorsData[floorName]);
+          await fb.setDoc(getFloorDocRef(floorName), state.floorsData[floorName]);
         } catch (err2) {
           console.error(`更新 ${floorName} 工項失敗:`, err2);
           showToast("雲端同步失敗，已暫存本機", "error");
@@ -733,14 +749,14 @@
 
     async function persistRemarkField(floorName, zoneId, remarkText) {
       saveLocalCache();
-      if (!state.cloudEnabled || !db) return;
+      if (!state.cloudEnabled || !db || !fb) return;
       try {
-        await updateDoc(getFloorDocRef(floorName), {
+        await fb.updateDoc(getFloorDocRef(floorName), {
           [`zones.${zoneId}.remark`]: remarkText
         });
       } catch {
         try {
-          await setDoc(getFloorDocRef(floorName), state.floorsData[floorName]);
+          await fb.setDoc(getFloorDocRef(floorName), state.floorsData[floorName]);
         } catch (err2) {
           console.error(`更新 ${floorName} 備註失敗:`, err2);
         }
@@ -749,18 +765,18 @@
 
     async function persistAllToCloud() {
       saveLocalCache();
-      if (!state.cloudEnabled || !db) return;
-      await setDoc(getMetaDocRef(), state.meta);
-      const writes = state.meta.floors.map((f) => setDoc(getFloorDocRef(f), state.floorsData[f]));
+      if (!state.cloudEnabled || !db || !fb) return;
+      await fb.setDoc(getMetaDocRef(), state.meta);
+      const writes = state.meta.floors.map((f) => fb.setDoc(getFloorDocRef(f), state.floorsData[f]));
       await Promise.all(writes);
     }
 
     async function fetchFloorPlanOnDemand(floorName) {
       if (state.floorPlans[floorName]) return state.floorPlans[floorName];
 
-      if (state.cloudEnabled && db) {
+      if (state.cloudEnabled && db && fb) {
         try {
-          const snap = await getDoc(getFloorPlanDocRef(floorName));
+          const snap = await fb.getDoc(getFloorPlanDocRef(floorName));
           if (snap.exists()) {
             const data = snap.data();
             state.floorPlans[floorName] = data;
@@ -787,10 +803,10 @@
       saveLocalFloorPlan(floorName, planObj);
       saveLocalCache();
 
-      if (state.cloudEnabled && db) {
+      if (state.cloudEnabled && db && fb) {
         await Promise.all([
-          setDoc(getFloorPlanDocRef(floorName), planObj),
-          setDoc(getMetaDocRef(), state.meta)
+          fb.setDoc(getFloorPlanDocRef(floorName), planObj),
+          fb.setDoc(getMetaDocRef(), state.meta)
         ]);
       }
     }
@@ -803,68 +819,62 @@
       saveLocalFloorPlan(floorName, null);
       saveLocalCache();
 
-      if (state.cloudEnabled && db) {
+      if (state.cloudEnabled && db && fb) {
         await Promise.all([
-          deleteDoc(getFloorPlanDocRef(floorName)),
-          setDoc(getMetaDocRef(), state.meta)
+          fb.deleteDoc(getFloorPlanDocRef(floorName)),
+          fb.setDoc(getMetaDocRef(), state.meta)
         ]);
       }
     }
 
-    async function initCloudSync() {
-      // 1. 先以本機快取（或預設結構）立即渲染畫面，做到首屏秒開
+    function initCloudSync() {
+      // 1. 立即同步載入本機快取並渲染畫面（零等待秒開，不阻塞於 Firebase SDK 下載）
       loadLocalCache();
-      document.getElementById("loadingOverlay")?.classList.add("hidden");
-      document.getElementById("floorsContainer")?.classList.remove("hidden");
       renderAll();
 
-      // 2. 讀取 Firebase 設定（優先使用環境注入，否則使用您的 fubonid 金鑰）
-      let firebaseConfig = {
-        apiKey: "AIzaSyBtc-oF__C1fDaw3ns_BeCIB534TVf1L3Y",
-        authDomain: "fubonid.firebaseapp.com",
-        projectId: "fubonid",
-        storageBucket: "fubonid.firebasestorage.app",
-        messagingSenderId: "346379118283",
-        appId: "1:346379118283:web:5b75bd494b3730855d1d4e"
-      };
+      // 2. 於背景非同步下載 Firebase SDK 並建立雲端連線
+      setTimeout(() => {
+        connectFirebaseInBackground();
+      }, 0);
+    }
 
-      try {
-        if (typeof __firebase_config !== "undefined" && __firebase_config) {
-          firebaseConfig = typeof __firebase_config === "string"
-            ? JSON.parse(__firebase_config)
-            : __firebase_config;
-        }
-        if (typeof __app_id !== "undefined" && __app_id) {
-          appId = String(__app_id);
-        }
-      } catch (e) {
-        console.warn("解析外部設定失敗，改用內建設定:", e);
-      }
-
-      if (!firebaseConfig || !firebaseConfig.apiKey) {
-        setSyncBadge("offline", "本機離線模式");
-        return;
-      }
-
+    async function connectFirebaseInBackground() {
       setSyncBadge("loading", "連線雲端中...");
 
-      try {
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
+      // 連線逾時偵測（12 秒內無回應則提示檢查網路或 Firebase 規則）
+      const connectTimeout = setTimeout(() => {
+        if (!state.cloudReady) {
+          setSyncBadge("error", "雲端回應逾時（暫存本機）");
+          showToast("Firebase 連線逾時，請確認已開啟匿名登入與 Firestore 規則", "warning");
+        }
+      }, 12000);
 
-        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
+      try {
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+        ]);
+
+        fb = fsMod;
+        const app = appMod.initializeApp(FIREBASE_CONFIG);
+        auth = authMod.getAuth(app);
+
+        // 啟用自動長輪詢，避免公司或工地網路防火牆阻擋 WebChannel 導致卡在「連線雲端中」
+        try {
+          db = fsMod.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+        } catch {
+          db = fsMod.getFirestore(app);
         }
 
+        await authMod.signInAnonymously(auth);
         state.cloudEnabled = true;
 
         // 監聽 Meta（區域、工項、樓層清單、平面圖標記）
-        onSnapshot(
+        fsMod.onSnapshot(
           getMetaDocRef(),
           async (snap) => {
+            clearTimeout(connectTimeout);
             if (snap.exists()) {
               const incomingMeta = snap.data();
               const norm = normalizeMetaAndData(incomingMeta, state.floorsData);
@@ -873,14 +883,12 @@
               saveLocalCache();
               renderAll();
 
-              // 若自動轉換了舊分頁名稱或補齊「移交」工項，順便回寫雲端
               if (norm.changed) {
                 try {
-                  await setDoc(getMetaDocRef(), state.meta);
+                  await fsMod.setDoc(getMetaDocRef(), state.meta);
                 } catch {}
               }
             } else {
-              // 雲端尚無資料，將目前預設結構初始化上去
               try {
                 await persistAllToCloud();
               } catch (initErr) {
@@ -893,6 +901,7 @@
             }
           },
           (err) => {
+            clearTimeout(connectTimeout);
             console.error("Meta 監聽錯誤:", err);
             state.cloudEnabled = false;
             const msg = err?.code === "permission-denied" ? "雲端權限未開" : "雲端連線失敗";
@@ -901,26 +910,27 @@
         );
 
         // 監聽所有樓層進度文件
-        onSnapshot(
+        fsMod.onSnapshot(
           getFloorsColRef(),
           (querySnap) => {
-            if (querySnap.empty) return;
+            clearTimeout(connectTimeout);
+            if (!querySnap.empty) {
+              let updatedAny = false;
+              querySnap.forEach((docSnap) => {
+                const fName = docSnap.id;
+                const fData = docSnap.data();
+                if (fData && fData.zones) {
+                  state.floorsData[fName] = fData;
+                  updatedAny = true;
+                }
+              });
 
-            let updatedAny = false;
-            querySnap.forEach((docSnap) => {
-              const fName = docSnap.id;
-              const fData = docSnap.data();
-              if (fData && fData.zones) {
-                state.floorsData[fName] = fData;
-                updatedAny = true;
+              if (updatedAny) {
+                const norm = normalizeMetaAndData(state.meta, state.floorsData);
+                state.floorsData = norm.floorsData;
+                saveLocalCache();
+                renderAll();
               }
-            });
-
-            if (updatedAny) {
-              const norm = normalizeMetaAndData(state.meta, state.floorsData);
-              state.floorsData = norm.floorsData;
-              saveLocalCache();
-              renderAll();
             }
 
             if (!state.cloudReady) {
@@ -929,6 +939,7 @@
             }
           },
           (err) => {
+            clearTimeout(connectTimeout);
             console.error("Floors 監聽錯誤:", err);
             state.cloudEnabled = false;
             const msg = err?.code === "permission-denied" ? "雲端權限未開" : "雲端連線失敗";
@@ -936,6 +947,7 @@
           }
         );
       } catch (err) {
+        clearTimeout(connectTimeout);
         console.error("Firebase 初始化失敗:", err);
         state.cloudEnabled = false;
         const msg = err?.code === "auth/operation-not-allowed"
@@ -946,7 +958,7 @@
     }
 
     // =========================================================================
-    // 3. 畫面渲染：分頁切換（含三周工項小字）、樓層選單、進度條與各樓層卡片
+    // 3. 畫面渲染：三周進度看板、分頁切換、樓層選單、進度條與各樓層卡片
     // =========================================================================
     function parseScheduleDate(rawStr, refDate = new Date()) {
       const s = String(rawStr || "").trim();
@@ -989,10 +1001,11 @@
       const diffToMon = day === 0 ? -6 : 1 - day;
       const thisMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon, 0, 0, 0, 0);
 
+      const fmtMD = (dt) => `${dt.getMonth() + 1}/${dt.getDate()}`;
       const makeRange = (offsetDays) => {
         const start = new Date(thisMon.getFullYear(), thisMon.getMonth(), thisMon.getDate() + offsetDays, 0, 0, 0, 0);
         const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
-        return { start, end };
+        return { start, end, label: `${fmtMD(start)}–${fmtMD(end)}` };
       };
 
       return {
@@ -1002,24 +1015,24 @@
       };
     }
 
-    function getZoneThreeWeekTasks(zoneId) {
+    function getThreeWeekScheduleItems(zoneFilter = "ALL") {
       const now = new Date();
       const ranges = getThreeWeekRanges(now);
-      const targetZones = zoneId === "ALL"
+      const targetZones = zoneFilter === "ALL"
         ? state.meta.zones
-        : state.meta.zones.filter((z) => z.id === zoneId);
+        : state.meta.zones.filter((z) => z.id === zoneFilter);
 
       const buckets = {
-        last: { names: new Set(), details: [] },
-        current: { names: new Set(), details: [] },
-        next: { names: new Set(), details: [] }
+        last: [],
+        current: [],
+        next: []
       };
 
       const checkOverlap = (tStart, tEnd, range) => tStart <= range.end && tEnd >= range.start;
 
       targetZones.forEach((z) => {
-        z.tasks.forEach((t) => {
-          state.meta.floors.forEach((f) => {
+        state.meta.floors.forEach((f) => {
+          z.tasks.forEach((t) => {
             const tData = state.floorsData[f]?.zones?.[z.id]?.tasks?.[t.id];
             if (!tData) return;
 
@@ -1035,19 +1048,116 @@
 
             ["last", "current", "next"].forEach((key) => {
               if (checkOverlap(rangeStart, effEnd, ranges[key])) {
-                buckets[key].names.add(t.name);
-                buckets[key].details.push(`${f} ${t.name}`);
+                buckets[key].push({
+                  zoneId: z.id,
+                  zoneName: z.name,
+                  floor: f,
+                  taskName: t.name,
+                  start: String(tData.start || "").trim(),
+                  end: String(tData.end || "").trim(),
+                  completed: Boolean(tData.completed)
+                });
               }
             });
           });
         });
       });
 
-      return {
-        last: { list: Array.from(buckets.last.names), details: buckets.last.details },
-        current: { list: Array.from(buckets.current.names), details: buckets.current.details },
-        next: { list: Array.from(buckets.next.names), details: buckets.next.details }
-      };
+      return { ranges, buckets };
+    }
+
+    function renderThreeWeekPanel() {
+      const panel = document.getElementById("threeWeekPanel");
+      const grid = document.getElementById("threeWeekGrid");
+      if (!panel || !grid) return;
+
+      const isThreeWeekTab = state.activeZoneFilter === "THREE_WEEK";
+      panel.classList.toggle("hidden", !isThreeWeekTab);
+      if (!isThreeWeekTab) return;
+
+      const { ranges, buckets } = getThreeWeekScheduleItems("ALL");
+      const cols = [
+        { key: "last", title: "上周", accent: "border-slate-700/90 bg-slate-950/60", badge: "bg-slate-800 text-slate-200" },
+        { key: "current", title: "本周", accent: "border-amber-500/45 bg-amber-950/15", badge: "bg-amber-500/20 text-amber-300" },
+        { key: "next", title: "下周", accent: "border-cyan-500/35 bg-cyan-950/15", badge: "bg-cyan-500/20 text-cyan-300" }
+      ];
+
+      grid.innerHTML = cols
+        .map((col) => {
+          const items = buckets[col.key];
+          const rangeText = ranges[col.key].label;
+          const itemsHtml = items.length > 0
+            ? items
+                .map((item) => {
+                  const chipCls = item.completed
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-100 hover:bg-emerald-500/25"
+                    : "bg-slate-900/90 border-slate-700/80 text-slate-200 hover:bg-slate-800";
+                  const dateRangeText = item.start && item.end
+                    ? `${item.start} ~ ${item.end}`
+                    : (item.start || item.end || "");
+                  return `
+                    <button
+                      type="button"
+                      data-jump-floor="${escapeHtml(item.floor)}"
+                      data-jump-zone="${escapeHtml(item.zoneId)}"
+                      class="w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition cursor-pointer ${chipCls}"
+                    >
+                      <div class="min-w-0 flex-1">
+                        <div class="truncate">
+                          <span class="text-slate-400">${escapeHtml(item.zoneName)}</span>
+                          <span class="mx-1 text-slate-600">‧</span>
+                          <span class="font-bold text-white">${escapeHtml(item.floor)}</span>
+                          <span class="mx-1 text-slate-600">‧</span>
+                          <span class="font-semibold">${escapeHtml(item.taskName)}</span>
+                        </div>
+                        ${dateRangeText ? `<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${escapeHtml(dateRangeText)}</div>` : ""}
+                      </div>
+                      ${item.completed
+                        ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-[10px] text-emerald-300 font-semibold shrink-0">已完成</span>`
+                        : `<span class="px-1.5 py-0.5 rounded-md bg-slate-800 text-[10px] text-slate-400 shrink-0">未完成</span>`}
+                    </button>
+                  `;
+                })
+                .join("")
+            : `<div class="text-xs text-slate-500 py-8 text-center">無排程工項</div>`;
+
+          return `
+            <div class="rounded-xl border p-3 flex flex-col ${col.accent}">
+              <div class="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-800/80">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs sm:text-sm font-bold ${col.badge}">${col.title}</span>
+                  <span class="text-xs text-slate-400 tabular-nums">${escapeHtml(rangeText)}</span>
+                </div>
+                <span class="text-xs font-medium text-slate-400 tabular-nums">${items.length} 項</span>
+              </div>
+              <div class="space-y-2">
+                ${itemsHtml}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      grid.querySelectorAll("[data-jump-floor]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetFloor = btn.dataset.jumpFloor;
+          const targetZone = btn.dataset.jumpZone || "ALL";
+          state.activeZoneFilter = targetZone;
+          if (state.floorFilter !== "ALL" && state.floorFilter !== targetFloor) {
+            state.floorFilter = "ALL";
+          }
+          renderAll();
+
+          requestAnimationFrame(() => {
+            const card = document.querySelector(`[data-floor-card="${CSS.escape(targetFloor)}"]`);
+            if (card) {
+              card.scrollIntoView({ behavior: "smooth", block: "center" });
+              card.classList.add("ring-2", "ring-amber-400");
+              setTimeout(() => card.classList.remove("ring-2", "ring-amber-400"), 1500);
+            }
+          });
+        });
+      });
     }
 
     function getSortedFloors() {
@@ -1056,9 +1166,10 @@
     }
 
     function getVisibleZones() {
-      return state.activeZoneFilter === "ALL"
-        ? state.meta.zones
-        : state.meta.zones.filter((z) => z.id === state.activeZoneFilter);
+      if (state.activeZoneFilter === "ALL" || state.activeZoneFilter === "THREE_WEEK") {
+        return state.meta.zones;
+      }
+      return state.meta.zones.filter((z) => z.id === state.activeZoneFilter);
     }
 
     function hasFloorPlan(floorName) {
@@ -1067,6 +1178,7 @@
 
     function renderAll() {
       renderZoneTabs();
+      renderThreeWeekPanel();
       renderFloorJumpSelect();
       renderOverallProgress();
       renderFloors();
@@ -1077,6 +1189,7 @@
       if (!container) return;
 
       const tabs = [
+        { id: "THREE_WEEK", label: "三周進度" },
         { id: "ALL", label: "全部區域" },
         ...state.meta.zones.map((z) => ({ id: z.id, label: z.name }))
       ];
@@ -1084,47 +1197,20 @@
       container.innerHTML = tabs
         .map((tab) => {
           const active = state.activeZoneFilter === tab.id;
+          const isThreeWeek = tab.id === "THREE_WEEK";
           const cls = active
-            ? "bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-900/40"
+            ? (isThreeWeek
+                ? "bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-900/40 font-bold"
+                : "bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-900/40")
             : "bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white";
-
-          const weekInfo = getZoneThreeWeekTasks(tab.id);
-          const formatLine = (weekLabel, data, isCurrent) => {
-            const text = data.list.length > 0 ? data.list.join("、") : "無";
-            const labelCls = active
-              ? (isCurrent ? "text-amber-200 font-semibold" : "text-emerald-100/80")
-              : (isCurrent ? "text-amber-300 font-semibold" : "text-slate-400");
-            const valCls = data.list.length > 0
-              ? (active ? "text-white" : (isCurrent ? "text-amber-100" : "text-slate-200"))
-              : (active ? "text-emerald-200/60" : "text-slate-500");
-            return `
-              <div class="flex items-baseline gap-1 text-[10px] leading-tight w-full">
-                <span class="shrink-0 ${labelCls}">${weekLabel}：</span>
-                <span class="truncate ${valCls}">${escapeHtml(text)}</span>
-              </div>
-            `;
-          };
-
-          const tooltipText = [
-            `【${tab.label} 三周工項】`,
-            `上周：${weekInfo.last.details.length ? weekInfo.last.details.join("、") : "無"}`,
-            `本周：${weekInfo.current.details.length ? weekInfo.current.details.join("、") : "無"}`,
-            `下周：${weekInfo.next.details.length ? weekInfo.next.details.join("、") : "無"}`
-          ].join("\n");
 
           return `
             <button
               type="button"
               data-zone-tab="${escapeHtml(tab.id)}"
-              title="${escapeHtml(tooltipText)}"
-              class="zone-tab-btn shrink-0 flex flex-col items-start text-left px-3 py-2 rounded-xl border transition cursor-pointer min-w-[165px] max-w-[240px] ${cls}"
+              class="zone-tab-btn shrink-0 px-3.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition cursor-pointer ${cls}"
             >
-              <span class="text-xs sm:text-sm font-semibold leading-snug truncate w-full">${escapeHtml(tab.label)}</span>
-              <div class="mt-1 pt-1 border-t ${active ? "border-emerald-400/35" : "border-slate-700/80"} w-full space-y-0.5">
-                ${formatLine("上周", weekInfo.last, false)}
-                ${formatLine("本周", weekInfo.current, true)}
-                ${formatLine("下周", weekInfo.next, false)}
-              </div>
+              ${escapeHtml(tab.label)}
             </button>
           `;
         })
@@ -1133,9 +1219,7 @@
       container.querySelectorAll(".zone-tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.activeZoneFilter = btn.dataset.zoneTab;
-          renderZoneTabs();
-          renderOverallProgress();
-          renderFloors();
+          renderAll();
         });
       });
     }
@@ -1177,7 +1261,7 @@
 
     function renderOverallProgress() {
       const visibleZones = getVisibleZones();
-      const targetFloors = state.floorFilter === "ALL"
+      const targetFloors = (state.activeZoneFilter === "THREE_WEEK" || state.floorFilter === "ALL")
         ? state.meta.floors
         : state.meta.floors.filter((f) => f === state.floorFilter);
 
@@ -1265,7 +1349,13 @@
 
     function renderFloors() {
       const container = document.getElementById("floorsContainer");
+      const floorControls = document.getElementById("floorControlsWrap");
       if (!container) return;
+
+      const isThreeWeekTab = state.activeZoneFilter === "THREE_WEEK";
+      container.classList.toggle("hidden", isThreeWeekTab);
+      if (floorControls) floorControls.classList.toggle("hidden", isThreeWeekTab);
+      if (isThreeWeekTab) return;
 
       const visibleZones = getVisibleZones();
       const sortedFloors = getSortedFloors();
@@ -1395,6 +1485,7 @@
       if (pct) pct.textContent = `${stat.pct}%`;
       if (cnt) cnt.textContent = `已完成 ${stat.done} / ${stat.total} 項`;
 
+      renderThreeWeekPanel();
       renderOverallProgress();
     }
 
@@ -1505,7 +1596,7 @@
       taskObj.end = newEnd;
 
       closeModal("editScheduleModal");
-      renderZoneTabs();
+      renderThreeWeekPanel();
       updateSingleTaskUI(floor, zone, task);
 
       await persistTaskField(floor, zone, task, { start: newStart, end: newEnd });
@@ -1755,8 +1846,28 @@
 
     document.getElementById("btnDeleteFloorPlan")?.addEventListener("click", async () => {
       const floorName = state.activeFloorPlanFloor;
-      if (!floorName) return;
-      if (!confirm(`確定要移除 ${floorName} 的平面圖嗎？`)) return;
+      const btn = document.getElementById("btnDeleteFloorPlan");
+      if (!floorName || !btn) return;
+
+      // 兩段式點擊確認（避免使用瀏覽器原生 confirm）
+      if (btn.dataset.confirming !== "1") {
+        btn.dataset.confirming = "1";
+        btn.querySelector("span").textContent = "再按一次確認移除";
+        btn.classList.add("bg-rose-600", "text-white");
+        clearTimeout(deleteConfirmTimer);
+        deleteConfirmTimer = setTimeout(() => {
+          btn.dataset.confirming = "0";
+          btn.querySelector("span").textContent = "移除";
+          btn.classList.remove("bg-rose-600", "text-white");
+        }, 3000);
+        return;
+      }
+
+      clearTimeout(deleteConfirmTimer);
+      btn.dataset.confirming = "0";
+      btn.querySelector("span").textContent = "移除";
+      btn.classList.remove("bg-rose-600", "text-white");
+
       try {
         await removeFloorPlan(floorName);
         renderFloorPlanModalContent(floorName, null);
@@ -2181,7 +2292,7 @@
           updatedAt: Date.now()
         };
         state.floorsData = newFloorsData;
-        state.activeZoneFilter = "ALL";
+        state.activeZoneFilter = "THREE_WEEK";
         state.floorFilter = "ALL";
 
         renderAll();
