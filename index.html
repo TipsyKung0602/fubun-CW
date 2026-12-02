@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>大樓裝修進度管制系統 (1F–27F)</title>
+  <title>裝修進度管制表 (1F–27F)</title>
 
   <!-- 預先建立關鍵連線，加速外部資源載入 -->
   <link rel="preconnect" href="https://cdn.tailwindcss.com" />
@@ -35,7 +35,6 @@
   </script>
 
   <style>
-    /* 自訂捲軸樣式，提升桌面與平板操作質感 */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -51,7 +50,6 @@
       background: #475569;
     }
 
-    /* 工項按鈕狀態過渡動畫 */
     .task-btn {
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
       -webkit-tap-highlight-color: transparent;
@@ -60,13 +58,11 @@
       transform: scale(0.96);
     }
 
-    /* 螢幕可視區域外的樓層卡片延遲繪製，大幅加速 27 層樓的初次渲染與手機滑動流暢度 */
     .floor-card {
       content-visibility: auto;
       contain-intrinsic-size: 0 290px;
     }
 
-    /* 隱藏橫向捲軸但保留滑動功能（手機版分頁標籤用） */
     .no-scrollbar::-webkit-scrollbar {
       display: none;
     }
@@ -91,9 +87,8 @@
           </div>
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <h1 class="text-base sm:text-xl font-bold tracking-tight text-white">大樓裝修進度管制表</h1>
+              <h1 class="text-base sm:text-xl font-bold tracking-tight text-white">裝修進度管制表</h1>
               <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-800 text-slate-300 border border-slate-700">1F – 27F</span>
-              <!-- 雲端同步狀態指示燈 -->
               <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
                 <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                 連線初始化中...
@@ -105,7 +100,6 @@
 
         <!-- 操作按鈕組 -->
         <div class="flex items-center gap-2 flex-wrap">
-          <!-- 隱藏的 Excel 檔案輸入 -->
           <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden" />
 
           <button id="btnImportExcel" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs sm:text-sm font-medium shadow-md shadow-blue-900/30 transition cursor-pointer">
@@ -139,14 +133,13 @@
 
       <!-- 第二列：總體進度條 + 區域切換與篩選控制 -->
       <div class="mt-3 pt-3 border-t border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <!-- 區域分頁切換 (對應 Excel 3個分頁) -->
-        <div id="zoneTabsContainer" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <!-- 區域分頁切換 (對應 Excel 3個分頁，含三周工項摘要) -->
+        <div id="zoneTabsContainer" class="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5">
           <!-- 由 JS 動態產生 -->
         </div>
 
         <!-- 右側：進度統計 + 樓層快速篩選與排序 -->
         <div class="flex flex-wrap items-center gap-2 sm:gap-3 justify-between lg:justify-end">
-          <!-- 總進度顯示 -->
           <div class="flex items-center gap-2.5 bg-slate-950/70 px-3 py-1.5 rounded-xl border border-slate-800">
             <span class="text-xs text-slate-400">總進度</span>
             <div class="w-20 sm:w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
@@ -155,7 +148,6 @@
             <span id="overallProgressText" class="text-xs font-bold text-emerald-400 tabular-nums">0% (0/0)</span>
           </div>
 
-          <!-- 樓層搜尋 / 篩選 -->
           <div class="flex items-center gap-1.5">
             <select id="floorJumpSelect" class="bg-slate-800 text-slate-200 text-xs sm:text-sm rounded-xl border border-slate-700 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
               <option value="ALL">全部樓層</option>
@@ -165,7 +157,7 @@
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
               </svg>
-              <span id="sortLabel">27F→1F</span>
+              <span id="sortLabel">1F→27F</span>
             </button>
           </div>
         </div>
@@ -175,21 +167,17 @@
 
   <!-- ==================== 主內容區：各樓層進度卡片 ==================== -->
   <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
-    <!-- 載入中提示 -->
     <div id="loadingOverlay" class="flex flex-col items-center justify-center py-20 text-slate-400">
       <div class="w-10 h-10 border-4 border-slate-700 border-t-emerald-500 rounded-full animate-spin mb-3"></div>
       <p class="text-sm">正在載入樓層進度資料...</p>
     </div>
 
-    <!-- 樓層清單容器 -->
-    <div id="floorsContainer" class="space-y-4 hidden">
-      <!-- 由 JS 動態渲染 1F ~ 27F -->
-    </div>
+    <div id="floorsContainer" class="space-y-4 hidden"></div>
   </main>
 
   <!-- ==================== 頁尾資訊 ==================== -->
   <footer class="border-t border-slate-800/80 bg-slate-900/50 py-3 px-4 text-center text-xs text-slate-500">
-    大樓裝修進度管制系統 ‧ 支援 Excel (.xlsx) 3分頁雙向匯入匯出與跨裝置即時同步
+    裝修進度管制表 ‧ 支援 Excel (.xlsx) 3分頁雙向匯入匯出與跨裝置即時同步
   </footer>
 
   <!-- ==================== 彈出視窗：新增工項 ==================== -->
@@ -204,8 +192,7 @@
       <form id="addTaskForm" class="space-y-4">
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1.5">所屬區域（對應 Excel 分頁）</label>
-          <select id="newTaskZone" required class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-          </select>
+          <select id="newTaskZone" required class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1.5">工項名稱</label>
@@ -274,10 +261,11 @@
           <li><strong>分頁對應區域</strong>：Excel 的 3 個分頁名稱即自動對應程式中的 3 個區域。</li>
           <li><strong>第 1 行為工項名稱</strong>：例如「止水墩」、「單封版」、「雙封版」等。若單一工項橫跨多欄（如合併儲存格包含開始/完成/狀態），系統會自動辨識。</li>
           <li><strong>時程解析支援</strong>：
-            <ul class="list-circle pl-5 mt-1 space-y-1 text-xs text-slate-400">
+            <ul class="list-disc pl-5 mt-1 space-y-1 text-xs text-slate-400">
               <li>雙欄格式：工項下分「預定開始」與「預定完成」兩欄。</li>
               <li>三欄格式（本系統匯出標準）：工項下分「預定開始」、「預定完成」、「完成狀態（完成/未完成）」。</li>
-              <li>單欄範圍格式：儲存格內寫 <code class="text-slate-200">2026/05/01~2026/05/08</code> 或 <code class="text-slate-200">5/1-5/8</code>。</li>
+              <li>單欄範圍格式：儲存格內寫 <code class="text-slate-200">2026/05/01~2026/05/08</code> 或 <code class="text-slate-200">12/5-12/8</code>。</li>
+              <li>空白或文字敘述（如「待安排」、「待議題釐清」）：系統將照實呈現，不會自動填入假日期。</li>
             </ul>
           </li>
           <li><strong>備註欄</strong>：各分頁最右側若有名為「備註」的欄位，匯入與匯出皆會自動同步。</li>
@@ -296,7 +284,6 @@
   <!-- ==================== 彈出視窗：樓層平面圖放大檢視與上傳 ==================== -->
   <div id="floorPlanModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-6xl w-full h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-      <!-- 頂部工具列 -->
       <div class="px-4 py-3 bg-slate-800/90 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2.5">
           <span class="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 flex items-center justify-center shrink-0">
@@ -311,14 +298,12 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-          <!-- 縮放控制群組 -->
           <div id="floorPlanZoomControls" class="hidden items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
             <button type="button" id="btnZoomOut" class="px-2.5 py-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg text-sm font-bold transition cursor-pointer" title="縮小">－</button>
             <button type="button" id="btnZoomReset" class="px-2 py-1 text-xs font-medium text-cyan-300 hover:bg-slate-800 rounded-lg tabular-nums transition cursor-pointer" title="重設為 100%">100%</button>
             <button type="button" id="btnZoomIn" class="px-2.5 py-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg text-sm font-bold transition cursor-pointer" title="放大">＋</button>
           </div>
 
-          <!-- 隱藏的圖檔選擇器 -->
           <input type="file" id="floorPlanFileInput" accept="image/*" class="hidden" />
 
           <button type="button" id="btnUploadFloorPlan" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-medium shadow transition cursor-pointer">
@@ -341,15 +326,12 @@
         </div>
       </div>
 
-      <!-- 平面圖顯示畫布區 -->
       <div id="floorPlanViewerBody" class="flex-1 overflow-auto bg-slate-950/90 flex items-center justify-center p-4 relative">
-        <!-- 讀取平面圖中的轉圈提示 -->
         <div id="floorPlanLoadingState" class="hidden flex-col items-center justify-center text-slate-400 py-12">
           <div class="w-9 h-9 border-4 border-slate-700 border-t-cyan-400 rounded-full animate-spin mb-3"></div>
           <p class="text-xs sm:text-sm">正在從雲端讀取平面圖...</p>
         </div>
 
-        <!-- 尚未上傳時的提示畫面 -->
         <div id="floorPlanEmptyState" class="flex flex-col items-center justify-center text-center max-w-sm py-12">
           <div class="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-slate-400 mb-4">
             <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -366,7 +348,6 @@
           </button>
         </div>
 
-        <!-- 已上傳平面圖檢視容器 -->
         <div id="floorPlanImageWrap" class="hidden w-full h-full overflow-auto flex items-start justify-center">
           <img id="floorPlanImage" src="" alt="樓層平面圖" class="rounded-xl shadow-2xl border border-slate-800 transition-all duration-200 cursor-zoom-in select-none max-w-none" style="width: 100%; max-width: 100%;" />
         </div>
@@ -389,6 +370,7 @@
     const HANDOVER_TASK_ID = "t_handover";
     const DEFAULT_FLOORS = Array.from({ length: 27 }, (_, i) => `${i + 1}F`);
     const LOCAL_STORAGE_KEY = "renovation_tracker_state_v2";
+    const LOCAL_PLANS_KEY = "renovation_tracker_plans_v1";
     const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js";
 
     const DEFAULT_ZONES = [
@@ -456,6 +438,15 @@
       return xlsxLoaderPromise;
     }
 
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function isHandoverTask(taskOrName) {
       if (!taskOrName) return false;
       if (typeof taskOrName === "string") return taskOrName.includes("移交");
@@ -485,154 +476,196 @@
       return data;
     }
 
+    // 確保每個區域的最後一項皆包含「移交」並轉換舊佔位名稱
+    function normalizeMetaAndData(metaObj, floorsDataObj) {
+      let changed = false;
+      const floors = Array.isArray(metaObj?.floors) && metaObj.floors.length ? [...metaObj.floors] : [...DEFAULT_FLOORS];
+      const zones = Array.isArray(metaObj?.zones) && metaObj.zones.length
+        ? metaObj.zones.map((z, idx) => {
+            const mappedName = LEGACY_ZONE_NAME_MAP[z.name] || z.name || `區域 ${idx + 1}`;
+            if (mappedName !== z.name) changed = true;
+            const tasks = Array.isArray(z.tasks) ? z.tasks.map((t) => ({ ...t })) : [];
+            const hasHandover = tasks.some((t) => isHandoverTask(t));
+            if (!hasHandover) {
+              tasks.push({ id: HANDOVER_TASK_ID, name: "移交" });
+              changed = true;
+            }
+            return { id: z.id || `z${idx}`, name: mappedName, tasks };
+          })
+        : JSON.parse(JSON.stringify(DEFAULT_ZONES));
+
+      const floorPlanFlags = (metaObj && typeof metaObj.floorPlanFlags === "object" && metaObj.floorPlanFlags)
+        ? { ...metaObj.floorPlanFlags }
+        : {};
+
+      const normalizedFloorsData = {};
+      floors.forEach((f) => {
+        const existingFloor = floorsDataObj?.[f];
+        const zonesObj = {};
+        zones.forEach((z) => {
+          const existingZone = existingFloor?.zones?.[z.id];
+          const tasksObj = {};
+          z.tasks.forEach((t) => {
+            const existingTask = existingZone?.tasks?.[t.id];
+            tasksObj[t.id] = existingTask
+              ? {
+                  completed: Boolean(existingTask.completed),
+                  start: String(existingTask.start ?? ""),
+                  end: String(existingTask.end ?? "")
+                }
+              : { completed: false, start: "", end: "" };
+          });
+          zonesObj[z.id] = {
+            tasks: tasksObj,
+            remark: String(existingZone?.remark ?? "")
+          };
+        });
+        normalizedFloorsData[f] = { floor: f, zones: zonesObj };
+      });
+
+      return {
+        changed,
+        meta: {
+          floors,
+          zones,
+          floorPlanFlags,
+          updatedAt: metaObj?.updatedAt || Date.now()
+        },
+        floorsData: normalizedFloorsData
+      };
+    }
+
     const state = {
       meta: {
         floors: [...DEFAULT_FLOORS],
         zones: JSON.parse(JSON.stringify(DEFAULT_ZONES)),
-        floorPlanFlags: {}, // 輕量標記各樓層是否有平面圖，不佔流量
+        floorPlanFlags: {},
         updatedAt: Date.now()
       },
       floorsData: buildDefaultFloorsData(DEFAULT_FLOORS, DEFAULT_ZONES),
-      floorPlans: {}, // 記憶體快取，點擊該樓層平面圖時才按需讀取
+      floorPlans: {},
       activeZoneFilter: "ALL",
       floorFilter: "ALL",
-      sortDesc: true,
+      sortDesc: false, // 預設 1F -> 27F
       activeFloorPlanFloor: null,
       floorPlanZoom: 100,
-      cloudReady: false,
-      useLocalFallback: false
+      cloudEnabled: false,
+      cloudReady: false
     };
 
-    // Firebase 參照與效能防抖控制
+    // Firebase 參考
     let db = null;
-    let appId = "renovation-tracker-default";
-    const remarkSaveTimers = new Map();
-    let localSaveTimer = null;
-    let renderScheduled = false;
+    let auth = null;
+    let appId = "fubon-renovation-v1";
+    const remarkTimers = new Map();
 
-    // 合併短時間內多次雲端回呼，避免連續重繪造成卡頓
-    function scheduleRenderAll() {
-      if (renderScheduled) return;
-      renderScheduled = true;
+    // =========================================================================
+    // 2. Toast 通知、狀態指示燈、本機快取與雲端同步 (Firebase Firestore)
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      if (!container) return;
+
+      const styles = {
+        success: "bg-emerald-950/95 border-emerald-500/50 text-emerald-200",
+        error: "bg-rose-950/95 border-rose-500/50 text-rose-200",
+        warning: "bg-amber-950/95 border-amber-500/50 text-amber-200",
+        info: "bg-slate-900/95 border-slate-600 text-slate-100"
+      };
+
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs sm:text-sm font-medium backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+
       requestAnimationFrame(() => {
-        renderScheduled = false;
-        renderAll();
+        el.classList.remove("translate-y-2", "opacity-0");
       });
+
+      setTimeout(() => {
+        el.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
     }
 
-    // 確保每個區域都保有「移交」工項於最後，並自動轉換舊佔位名稱
-    function ensureHandoverTaskInMeta() {
-      let changed = false;
-      if (!state.meta.floorPlanFlags || typeof state.meta.floorPlanFlags !== "object") {
-        state.meta.floorPlanFlags = {};
-      }
-      state.meta.zones.forEach((z) => {
-        if (LEGACY_ZONE_NAME_MAP[z.name]) {
-          z.name = LEGACY_ZONE_NAME_MAP[z.name];
-          changed = true;
-        }
-        if (!Array.isArray(z.tasks)) {
-          z.tasks = [];
-          changed = true;
-        }
-        const hasHandover = z.tasks.some((t) => isHandoverTask(t));
-        if (!hasHandover) {
-          z.tasks.push({ id: HANDOVER_TASK_ID, name: "移交" });
-          changed = true;
-        }
-      });
-      return changed;
-    }
-
-    // 補齊各樓層缺失的區域或工項資料（不填入假日期）
-    function ensureFloorsDataIntegrity() {
-      state.meta.floors.forEach((f) => {
-        if (!state.floorsData[f]) {
-          state.floorsData[f] = { floor: f, zones: {} };
-        }
-        if (!state.floorsData[f].zones) {
-          state.floorsData[f].zones = {};
-        }
-        state.meta.zones.forEach((z) => {
-          if (!state.floorsData[f].zones[z.id]) {
-            state.floorsData[f].zones[z.id] = { tasks: {}, remark: "" };
-          }
-          const zObj = state.floorsData[f].zones[z.id];
-          if (!zObj.tasks) zObj.tasks = {};
-          z.tasks.forEach((t) => {
-            if (!zObj.tasks[t.id]) {
-              zObj.tasks[t.id] = { completed: false, start: "", end: "" };
-            }
-          });
-        });
-      });
-    }
-
-    // =========================================================================
-    // 2. 雲端即時同步 (Firebase Firestore) 與本機備援儲存
-    // =========================================================================
     function setSyncBadge(status, text) {
       const badge = document.getElementById("syncStatusBadge");
       if (!badge) return;
-      const styles = {
-        connected: {
+      const map = {
+        online: {
           wrap: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
           dot: "bg-emerald-400"
         },
-        syncing: {
+        loading: {
           wrap: "bg-amber-500/15 text-amber-300 border-amber-500/30",
           dot: "bg-amber-400 animate-pulse"
         },
-        local: {
-          wrap: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-          dot: "bg-sky-400"
+        offline: {
+          wrap: "bg-slate-700/50 text-slate-300 border-slate-600",
+          dot: "bg-slate-400"
         },
         error: {
           wrap: "bg-rose-500/15 text-rose-300 border-rose-500/30",
           dot: "bg-rose-400"
         }
       };
-      const s = styles[status] || styles.syncing;
-      badge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium rounded-full border ${s.wrap}`;
-      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${s.dot}"></span>${escapeHtml(text)}`;
+      const style = map[status] || map.offline;
+      badge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium rounded-full border ${style.wrap}`;
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${style.dot}"></span>${escapeHtml(text)}`;
     }
 
-    function saveLocalBackup() {
-      if (localSaveTimer) clearTimeout(localSaveTimer);
-      localSaveTimer = setTimeout(() => {
-        try {
-          localStorage.setItem(
-            LOCAL_STORAGE_KEY,
-            JSON.stringify({ meta: state.meta, floorsData: state.floorsData })
-          );
-        } catch (err) {
-          console.warn("本機快取儲存略過:", err);
-        }
-      }, 250);
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(
+          LOCAL_STORAGE_KEY,
+          JSON.stringify({
+            meta: state.meta,
+            floorsData: state.floorsData
+          })
+        );
+      } catch (e) {
+        console.warn("本機快取寫入失敗:", e);
+      }
     }
 
-    function loadLocalBackup() {
+    function loadLocalCache() {
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed?.meta?.floors && parsed?.meta?.zones) {
-            state.meta = {
-              floors: parsed.meta.floors,
-              zones: parsed.meta.zones,
-              floorPlanFlags: parsed.meta.floorPlanFlags || {},
-              updatedAt: parsed.meta.updatedAt || Date.now()
-            };
-          }
-          if (parsed?.floorsData) {
-            state.floorsData = parsed.floorsData;
-          }
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.meta && parsed.floorsData) {
+          const norm = normalizeMetaAndData(parsed.meta, parsed.floorsData);
+          state.meta = norm.meta;
+          state.floorsData = norm.floorsData;
+          return true;
         }
-      } catch (err) {
-        console.warn("讀取本機快取失敗:", err);
+      } catch (e) {
+        console.warn("讀取本機快取失敗:", e);
       }
-      ensureHandoverTaskInMeta();
-      ensureFloorsDataIntegrity();
+      return false;
+    }
+
+    function saveLocalFloorPlan(floorName, planObj) {
+      try {
+        const raw = localStorage.getItem(LOCAL_PLANS_KEY);
+        const all = raw ? JSON.parse(raw) : {};
+        if (planObj) all[floorName] = planObj;
+        else delete all[floorName];
+        localStorage.setItem(LOCAL_PLANS_KEY, JSON.stringify(all));
+      } catch (e) {
+        console.warn("本機平面圖快取空間不足:", e);
+      }
+    }
+
+    function loadLocalFloorPlan(floorName) {
+      try {
+        const raw = localStorage.getItem(LOCAL_PLANS_KEY);
+        if (!raw) return null;
+        const all = JSON.parse(raw);
+        return all[floorName] || null;
+      } catch {
+        return null;
+      }
     }
 
     function getMetaDocRef() {
@@ -651,221 +684,372 @@
       return doc(db, "artifacts", appId, "public", "data", "renovation_floorplans", floorName);
     }
 
+    async function persistMeta() {
+      state.meta.updatedAt = Date.now();
+      saveLocalCache();
+      if (!state.cloudEnabled || !db) return;
+      try {
+        await setDoc(getMetaDocRef(), state.meta);
+      } catch (err) {
+        console.error("同步 Meta 失敗:", err);
+        showToast("雲端同步失敗，已暫存本機", "error");
+      }
+    }
+
+    async function persistFloor(floorName) {
+      saveLocalCache();
+      if (!state.cloudEnabled || !db) return;
+      try {
+        const floorObj = state.floorsData[floorName];
+        if (floorObj) {
+          await setDoc(getFloorDocRef(floorName), floorObj);
+        }
+      } catch (err) {
+        console.error(`同步樓層 ${floorName} 失敗:`, err);
+        showToast(`${floorName} 雲端同步失敗，已暫存本機`, "error");
+      }
+    }
+
+    async function persistTaskField(floorName, zoneId, taskId, updates) {
+      saveLocalCache();
+      if (!state.cloudEnabled || !db) return;
+      try {
+        const floorRef = getFloorDocRef(floorName);
+        const payload = {};
+        Object.entries(updates).forEach(([k, v]) => {
+          payload[`zones.${zoneId}.tasks.${taskId}.${k}`] = v;
+        });
+        await updateDoc(floorRef, payload);
+      } catch (err) {
+        // 若該樓層文件尚未存在於雲端，退回整份寫入
+        try {
+          await setDoc(getFloorDocRef(floorName), state.floorsData[floorName]);
+        } catch (err2) {
+          console.error(`更新 ${floorName} 工項失敗:`, err2);
+          showToast("雲端同步失敗，已暫存本機", "error");
+        }
+      }
+    }
+
+    async function persistRemarkField(floorName, zoneId, remarkText) {
+      saveLocalCache();
+      if (!state.cloudEnabled || !db) return;
+      try {
+        await updateDoc(getFloorDocRef(floorName), {
+          [`zones.${zoneId}.remark`]: remarkText
+        });
+      } catch {
+        try {
+          await setDoc(getFloorDocRef(floorName), state.floorsData[floorName]);
+        } catch (err2) {
+          console.error(`更新 ${floorName} 備註失敗:`, err2);
+        }
+      }
+    }
+
+    async function persistAllToCloud() {
+      saveLocalCache();
+      if (!state.cloudEnabled || !db) return;
+      await setDoc(getMetaDocRef(), state.meta);
+      const writes = state.meta.floors.map((f) => setDoc(getFloorDocRef(f), state.floorsData[f]));
+      await Promise.all(writes);
+    }
+
+    async function fetchFloorPlanOnDemand(floorName) {
+      if (state.floorPlans[floorName]) return state.floorPlans[floorName];
+
+      if (state.cloudEnabled && db) {
+        try {
+          const snap = await getDoc(getFloorPlanDocRef(floorName));
+          if (snap.exists()) {
+            const data = snap.data();
+            state.floorPlans[floorName] = data;
+            saveLocalFloorPlan(floorName, data);
+            return data;
+          }
+        } catch (err) {
+          console.warn(`從雲端讀取 ${floorName} 平面圖失敗:`, err);
+        }
+      }
+
+      const localPlan = loadLocalFloorPlan(floorName);
+      if (localPlan) {
+        state.floorPlans[floorName] = localPlan;
+        return localPlan;
+      }
+      return null;
+    }
+
+    async function saveFloorPlan(floorName, planObj) {
+      state.floorPlans[floorName] = planObj;
+      if (!state.meta.floorPlanFlags) state.meta.floorPlanFlags = {};
+      state.meta.floorPlanFlags[floorName] = true;
+      saveLocalFloorPlan(floorName, planObj);
+      saveLocalCache();
+
+      if (state.cloudEnabled && db) {
+        await Promise.all([
+          setDoc(getFloorPlanDocRef(floorName), planObj),
+          setDoc(getMetaDocRef(), state.meta)
+        ]);
+      }
+    }
+
+    async function removeFloorPlan(floorName) {
+      delete state.floorPlans[floorName];
+      if (state.meta.floorPlanFlags) {
+        delete state.meta.floorPlanFlags[floorName];
+      }
+      saveLocalFloorPlan(floorName, null);
+      saveLocalCache();
+
+      if (state.cloudEnabled && db) {
+        await Promise.all([
+          deleteDoc(getFloorPlanDocRef(floorName)),
+          setDoc(getMetaDocRef(), state.meta)
+        ]);
+      }
+    }
+
     async function initCloudSync() {
-      // 優化關鍵 1：立即讀取本機快取並立刻渲染畫面（首屏秒開，不等待網路！）
-      loadLocalBackup();
+      // 1. 先以本機快取（或預設結構）立即渲染畫面，做到首屏秒開
+      loadLocalCache();
+      document.getElementById("loadingOverlay")?.classList.add("hidden");
+      document.getElementById("floorsContainer")?.classList.remove("hidden");
       renderAll();
 
+      // 2. 讀取 Firebase 設定（優先使用環境注入，否則使用您的 fubonid 金鑰）
+      let firebaseConfig = {
+        apiKey: "AIzaSyBtc-oF__C1fDaw3ns_BeCIB534TVf1L3Y",
+        authDomain: "fubonid.firebaseapp.com",
+        projectId: "fubonid",
+        storageBucket: "fubonid.firebasestorage.app",
+        messagingSenderId: "346379118283",
+        appId: "1:346379118283:web:5b75bd494b3730855d1d4e"
+      };
+
       try {
-        // 已預先填入您的 Firebase 專案 (fubonid) 設定，上傳 GitHub Pages 後即可直接跨裝置即時同步
-        const rawConfig = typeof __firebase_config !== "undefined" ? __firebase_config : {
-          apiKey: "AIzaSyBtc-oF__C1fDaw3ns_BeCIB534TVf1L3Y",
-          authDomain: "fubonid.firebaseapp.com",
-          projectId: "fubonid",
-          storageBucket: "fubonid.firebasestorage.app",
-          messagingSenderId: "346379118283",
-          appId: "1:346379118283:web:5b75bd494b3730855d1d4e"
-        };
-
-        if (!rawConfig) {
-          state.useLocalFallback = true;
-          setSyncBadge("local", "本機自動儲存");
-          return;
+        if (typeof __firebase_config !== "undefined" && __firebase_config) {
+          firebaseConfig = typeof __firebase_config === "string"
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
         }
-
-        const firebaseConfig = typeof rawConfig === "string" ? JSON.parse(rawConfig) : rawConfig;
         if (typeof __app_id !== "undefined" && __app_id) {
-          appId = String(__app_id).replace(/[\/]/g, "_");
+          appId = String(__app_id);
         }
+      } catch (e) {
+        console.warn("解析外部設定失敗，改用內建設定:", e);
+      }
 
+      if (!firebaseConfig || !firebaseConfig.apiKey) {
+        setSyncBadge("offline", "本機離線模式");
+        return;
+      }
+
+      setSyncBadge("loading", "連線雲端中...");
+
+      try {
         const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
+        auth = getAuth(app);
         db = getFirestore(app);
 
-        setSyncBadge("syncing", "連線雲端中...");
         if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
         } else {
           await signInAnonymously(auth);
         }
 
-        state.cloudReady = true;
-        setSyncBadge("connected", "雲端即時同步");
+        state.cloudEnabled = true;
 
-        // 監聽專案結構（樓層、三區工項設定與平面圖存在標記）
+        // 監聽 Meta（區域、工項、樓層清單、平面圖標記）
         onSnapshot(
           getMetaDocRef(),
-          (snap) => {
+          async (snap) => {
             if (snap.exists()) {
-              const cloudMeta = snap.data();
-              if (Array.isArray(cloudMeta.floors) && Array.isArray(cloudMeta.zones)) {
-                state.meta = {
-                  floors: cloudMeta.floors,
-                  zones: cloudMeta.zones,
-                  floorPlanFlags: cloudMeta.floorPlanFlags || state.meta.floorPlanFlags || {},
-                  updatedAt: cloudMeta.updatedAt || Date.now()
-                };
-                const migrated = ensureHandoverTaskInMeta();
-                ensureFloorsDataIntegrity();
-                saveLocalBackup();
-                scheduleRenderAll();
-                if (migrated) {
-                  setDoc(getMetaDocRef(), state.meta, { merge: true }).catch(() => {});
-                }
+              const incomingMeta = snap.data();
+              const norm = normalizeMetaAndData(incomingMeta, state.floorsData);
+              state.meta = norm.meta;
+              state.floorsData = norm.floorsData;
+              saveLocalCache();
+              renderAll();
+
+              // 若自動轉換了舊分頁名稱或補齊「移交」工項，順便回寫雲端
+              if (norm.changed) {
+                try {
+                  await setDoc(getMetaDocRef(), state.meta);
+                } catch {}
               }
             } else {
-              // 雲端尚無資料時，寫入預設結構
-              ensureHandoverTaskInMeta();
-              ensureFloorsDataIntegrity();
-              saveFullProjectToCloud();
+              // 雲端尚無資料，將目前預設結構初始化上去
+              try {
+                await persistAllToCloud();
+              } catch (initErr) {
+                console.warn("初始化雲端資料失敗:", initErr);
+              }
+            }
+            if (!state.cloudReady) {
+              state.cloudReady = true;
+              setSyncBadge("online", "雲端即時同步");
             }
           },
           (err) => {
-            console.error("監聽 Meta 失敗:", err);
-            setSyncBadge("error", "雲端權限未開（請確認規則）");
+            console.error("Meta 監聽錯誤:", err);
+            state.cloudEnabled = false;
+            const msg = err?.code === "permission-denied" ? "雲端權限未開" : "雲端連線失敗";
+            setSyncBadge("error", msg);
           }
         );
 
-        // 監聽各樓層進度與備註（優化：不再於開頁時下載龐大的平面圖集合）
+        // 監聽所有樓層進度文件
         onSnapshot(
           getFloorsColRef(),
-          (snapshot) => {
-            // 若是本機剛送出的樂觀寫入回呼，不重複重建整個 DOM
-            if (snapshot.metadata.hasPendingWrites) return;
+          (querySnap) => {
+            if (querySnap.empty) return;
 
-            let changed = false;
-            snapshot.docChanges().forEach((change) => {
-              const d = change.doc.data();
-              if (d && change.doc.id) {
-                state.floorsData[change.doc.id] = {
-                  floor: change.doc.id,
-                  zones: d.zones || {}
-                };
-                changed = true;
+            let updatedAny = false;
+            querySnap.forEach((docSnap) => {
+              const fName = docSnap.id;
+              const fData = docSnap.data();
+              if (fData && fData.zones) {
+                state.floorsData[fName] = fData;
+                updatedAny = true;
               }
             });
 
-            if (!changed) return;
-            ensureFloorsDataIntegrity();
-            saveLocalBackup();
+            if (updatedAny) {
+              const norm = normalizeMetaAndData(state.meta, state.floorsData);
+              state.floorsData = norm.floorsData;
+              saveLocalCache();
+              renderAll();
+            }
 
-            const activeEl = document.activeElement;
-            const isTypingRemark = activeEl && activeEl.classList?.contains("remark-input");
-            if (isTypingRemark) {
-              renderOverallProgress();
-            } else {
-              scheduleRenderAll();
+            if (!state.cloudReady) {
+              state.cloudReady = true;
+              setSyncBadge("online", "雲端即時同步");
             }
           },
           (err) => {
-            console.error("監聽樓層資料失敗:", err);
+            console.error("Floors 監聽錯誤:", err);
+            state.cloudEnabled = false;
+            const msg = err?.code === "permission-denied" ? "雲端權限未開" : "雲端連線失敗";
+            setSyncBadge("error", msg);
           }
         );
       } catch (err) {
-        console.error("雲端初始化失敗，改用本機模式:", err);
-        state.useLocalFallback = true;
-        setSyncBadge("error", "雲端連線失敗（請檢查匿名登入）");
+        console.error("Firebase 初始化失敗:", err);
+        state.cloudEnabled = false;
+        const msg = err?.code === "auth/operation-not-allowed"
+          ? "請開啟匿名登入"
+          : (err?.code === "auth/unauthorized-domain" ? "網域未授權" : "雲端連線失敗");
+        setSyncBadge("error", msg);
       }
     }
 
-    async function saveFullProjectToCloud() {
-      saveLocalBackup();
-      if (!state.cloudReady || !db) return;
+    // =========================================================================
+    // 3. 畫面渲染：分頁切換（含三周工項小字）、樓層選單、進度條與各樓層卡片
+    // =========================================================================
+    function parseScheduleDate(rawStr, refDate = new Date()) {
+      const s = String(rawStr || "").trim();
+      if (!s || !/\d/.test(s)) return null;
 
-      try {
-        setSyncBadge("syncing", "同步中...");
-        await setDoc(getMetaDocRef(), {
-          floors: state.meta.floors,
-          zones: state.meta.zones,
-          floorPlanFlags: state.meta.floorPlanFlags || {},
-          updatedAt: Date.now()
-        });
-
-        const writes = state.meta.floors.map((f) =>
-          setDoc(getFloorDocRef(f), state.floorsData[f] || { floor: f, zones: {} })
-        );
-        await Promise.all(writes);
-        setSyncBadge("connected", "雲端即時同步");
-      } catch (err) {
-        console.error("完整專案寫入雲端失敗:", err);
-        setSyncBadge("error", "雲端同步失敗");
-      }
-    }
-
-    async function syncFloorFieldToCloud(floorName, fieldPath, value) {
-      saveLocalBackup();
-      if (!state.cloudReady || !db) return;
-
-      try {
-        const ref = getFloorDocRef(floorName);
-        await updateDoc(ref, { [fieldPath]: value });
-      } catch (err) {
-        try {
-          await setDoc(getFloorDocRef(floorName), state.floorsData[floorName], { merge: true });
-        } catch (fallbackErr) {
-          console.error("單欄位雲端同步失敗:", fallbackErr);
-          setSyncBadge("error", "同步異常");
+      // 完整年月日（西元或民國年）
+      const fullMatch = s.match(/^(\d{2,4})\s*[\/\-\.年]\s*(\d{1,2})\s*[\/\-\.月]\s*(\d{1,2})日?$/);
+      if (fullMatch) {
+        let y = parseInt(fullMatch[1], 10);
+        const m = parseInt(fullMatch[2], 10);
+        const d = parseInt(fullMatch[3], 10);
+        if (y < 1000) y += 1911;
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+          return new Date(y, m - 1, d);
         }
+        return null;
       }
-    }
 
-    async function fetchFloorPlanOnDemand(floorName) {
-      if (state.floorPlans[floorName]?.imageData) {
-        return state.floorPlans[floorName];
-      }
-      if (!state.cloudReady || !db) return null;
-      try {
-        const snap = await getDoc(getFloorPlanDocRef(floorName));
-        if (snap.exists() && snap.data()?.imageData) {
-          const planObj = snap.data();
-          state.floorPlans[floorName] = planObj;
-          if (!state.meta.floorPlanFlags?.[floorName]) {
-            state.meta.floorPlanFlags = { ...(state.meta.floorPlanFlags || {}), [floorName]: true };
-            setDoc(getMetaDocRef(), { floorPlanFlags: state.meta.floorPlanFlags }, { merge: true }).catch(() => {});
-            updateFloorPlanButtonsInPlace();
-          }
-          return planObj;
+      // 僅有月／日（例如 12/5、1/8）：自動比對最接近目前日期的年份以相容跨年週次
+      const mdMatch = s.match(/^(\d{1,2})\s*[\/\-\.月]\s*(\d{1,2})日?$/);
+      if (mdMatch) {
+        const m = parseInt(mdMatch[1], 10);
+        const d = parseInt(mdMatch[2], 10);
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+          const refYear = refDate.getFullYear();
+          const candidates = [
+            new Date(refYear - 1, m - 1, d),
+            new Date(refYear, m - 1, d),
+            new Date(refYear + 1, m - 1, d)
+          ];
+          candidates.sort((a, b) => Math.abs(a - refDate) - Math.abs(b - refDate));
+          return candidates[0];
         }
-      } catch (err) {
-        console.error("讀取單層平面圖失敗:", err);
       }
       return null;
     }
 
-    async function saveFloorPlanToCloud(floorName, planObj) {
-      state.meta.floorPlanFlags = { ...(state.meta.floorPlanFlags || {}), [floorName]: true };
-      saveLocalBackup();
-      if (!state.cloudReady || !db) return;
-      try {
-        await Promise.all([
-          setDoc(getFloorPlanDocRef(floorName), planObj),
-          setDoc(getMetaDocRef(), { floorPlanFlags: state.meta.floorPlanFlags }, { merge: true })
-        ]);
-      } catch (err) {
-        console.error("平面圖同步雲端失敗:", err);
-        showToast("平面圖雲端同步失敗，請稍後再試", "error");
-      }
+    function getThreeWeekRanges(now = new Date()) {
+      const day = now.getDay();
+      const diffToMon = day === 0 ? -6 : 1 - day;
+      const thisMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon, 0, 0, 0, 0);
+
+      const makeRange = (offsetDays) => {
+        const start = new Date(thisMon.getFullYear(), thisMon.getMonth(), thisMon.getDate() + offsetDays, 0, 0, 0, 0);
+        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
+        return { start, end };
+      };
+
+      return {
+        last: makeRange(-7),
+        current: makeRange(0),
+        next: makeRange(7)
+      };
     }
 
-    async function deleteFloorPlanFromCloud(floorName) {
-      if (state.meta.floorPlanFlags) {
-        state.meta.floorPlanFlags[floorName] = false;
-      }
-      saveLocalBackup();
-      if (!state.cloudReady || !db) return;
-      try {
-        await Promise.all([
-          deleteDoc(getFloorPlanDocRef(floorName)),
-          setDoc(getMetaDocRef(), { floorPlanFlags: state.meta.floorPlanFlags || {} }, { merge: true })
-        ]);
-      } catch (err) {
-        console.error("移除雲端平面圖失敗:", err);
-      }
+    function getZoneThreeWeekTasks(zoneId) {
+      const now = new Date();
+      const ranges = getThreeWeekRanges(now);
+      const targetZones = zoneId === "ALL"
+        ? state.meta.zones
+        : state.meta.zones.filter((z) => z.id === zoneId);
+
+      const buckets = {
+        last: { names: new Set(), details: [] },
+        current: { names: new Set(), details: [] },
+        next: { names: new Set(), details: [] }
+      };
+
+      const checkOverlap = (tStart, tEnd, range) => tStart <= range.end && tEnd >= range.start;
+
+      targetZones.forEach((z) => {
+        z.tasks.forEach((t) => {
+          state.meta.floors.forEach((f) => {
+            const tData = state.floorsData[f]?.zones?.[z.id]?.tasks?.[t.id];
+            if (!tData) return;
+
+            const dStart = parseScheduleDate(tData.start, now);
+            const dEnd = parseScheduleDate(tData.end, now);
+            if (!dStart && !dEnd) return;
+
+            let rangeStart = dStart || dEnd;
+            let rangeEnd = dEnd || dStart;
+            if (rangeStart > rangeEnd) [rangeStart, rangeEnd] = [rangeEnd, rangeStart];
+
+            const effEnd = new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), rangeEnd.getDate(), 23, 59, 59, 999);
+
+            ["last", "current", "next"].forEach((key) => {
+              if (checkOverlap(rangeStart, effEnd, ranges[key])) {
+                buckets[key].names.add(t.name);
+                buckets[key].details.push(`${f} ${t.name}`);
+              }
+            });
+          });
+        });
+      });
+
+      return {
+        last: { list: Array.from(buckets.last.names), details: buckets.last.details },
+        current: { list: Array.from(buckets.current.names), details: buckets.current.details },
+        next: { list: Array.from(buckets.next.names), details: buckets.next.details }
+      };
     }
 
-    // =========================================================================
-    // 3. 畫面渲染：分頁切換、樓層選單、進度條與各樓層卡片
-    // =========================================================================
     function getSortedFloors() {
       const list = [...state.meta.floors];
       return state.sortDesc ? list.reverse() : list;
@@ -903,7 +1087,46 @@
           const cls = active
             ? "bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-900/40"
             : "bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white";
-          return `<button type="button" data-zone-tab="${escapeHtml(tab.id)}" class="zone-tab-btn shrink-0 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-medium transition cursor-pointer ${cls}">${escapeHtml(tab.label)}</button>`;
+
+          const weekInfo = getZoneThreeWeekTasks(tab.id);
+          const formatLine = (weekLabel, data, isCurrent) => {
+            const text = data.list.length > 0 ? data.list.join("、") : "無";
+            const labelCls = active
+              ? (isCurrent ? "text-amber-200 font-semibold" : "text-emerald-100/80")
+              : (isCurrent ? "text-amber-300 font-semibold" : "text-slate-400");
+            const valCls = data.list.length > 0
+              ? (active ? "text-white" : (isCurrent ? "text-amber-100" : "text-slate-200"))
+              : (active ? "text-emerald-200/60" : "text-slate-500");
+            return `
+              <div class="flex items-baseline gap-1 text-[10px] leading-tight w-full">
+                <span class="shrink-0 ${labelCls}">${weekLabel}：</span>
+                <span class="truncate ${valCls}">${escapeHtml(text)}</span>
+              </div>
+            `;
+          };
+
+          const tooltipText = [
+            `【${tab.label} 三周工項】`,
+            `上周：${weekInfo.last.details.length ? weekInfo.last.details.join("、") : "無"}`,
+            `本周：${weekInfo.current.details.length ? weekInfo.current.details.join("、") : "無"}`,
+            `下周：${weekInfo.next.details.length ? weekInfo.next.details.join("、") : "無"}`
+          ].join("\n");
+
+          return `
+            <button
+              type="button"
+              data-zone-tab="${escapeHtml(tab.id)}"
+              title="${escapeHtml(tooltipText)}"
+              class="zone-tab-btn shrink-0 flex flex-col items-start text-left px-3 py-2 rounded-xl border transition cursor-pointer min-w-[165px] max-w-[240px] ${cls}"
+            >
+              <span class="text-xs sm:text-sm font-semibold leading-snug truncate w-full">${escapeHtml(tab.label)}</span>
+              <div class="mt-1 pt-1 border-t ${active ? "border-emerald-400/35" : "border-slate-700/80"} w-full space-y-0.5">
+                ${formatLine("上周", weekInfo.last, false)}
+                ${formatLine("本周", weekInfo.current, true)}
+                ${formatLine("下周", weekInfo.next, false)}
+              </div>
+            </button>
+          `;
         })
         .join("");
 
@@ -918,223 +1141,185 @@
     }
 
     function renderFloorJumpSelect() {
-      const select = document.getElementById("floorJumpSelect");
-      if (!select) return;
+      const sel = document.getElementById("floorJumpSelect");
+      if (!sel) return;
+      const current = state.floorFilter;
       const floors = getSortedFloors();
-      const optionsHtml = [
-        `<option value="ALL">全部樓層 (${floors.length})</option>`,
-        ...floors.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`)
-      ].join("");
-      select.innerHTML = optionsHtml;
-      select.value = state.floorFilter === "ALL" || floors.includes(state.floorFilter) ? state.floorFilter : "ALL";
+
+      sel.innerHTML =
+        `<option value="ALL">全部樓層 (${floors.length})</option>` +
+        floors
+          .map((f) => `<option value="${escapeHtml(f)}" ${f === current ? "selected" : ""}>${escapeHtml(f)}</option>`)
+          .join("");
+
+      const sortLabel = document.getElementById("sortLabel");
+      if (sortLabel) {
+        const first = floors[0] || "1F";
+        const last = floors[floors.length - 1] || "27F";
+        sortLabel.textContent = `${first}→${last}`;
+      }
+    }
+
+    function calcFloorProgress(floorName, visibleZones) {
+      let total = 0;
+      let done = 0;
+      const fData = state.floorsData[floorName];
+      visibleZones.forEach((z) => {
+        const zData = fData?.zones?.[z.id];
+        z.tasks.forEach((t) => {
+          total += 1;
+          if (zData?.tasks?.[t.id]?.completed) done += 1;
+        });
+      });
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      return { total, done, pct };
     }
 
     function renderOverallProgress() {
       const visibleZones = getVisibleZones();
+      const targetFloors = state.floorFilter === "ALL"
+        ? state.meta.floors
+        : state.meta.floors.filter((f) => f === state.floorFilter);
+
       let total = 0;
       let done = 0;
-
-      state.meta.floors.forEach((f) => {
-        visibleZones.forEach((z) => {
-          const tasksMap = state.floorsData[f]?.zones?.[z.id]?.tasks || {};
-          z.tasks.forEach((t) => {
-            total++;
-            if (tasksMap[t.id]?.completed) done++;
-          });
-        });
+      targetFloors.forEach((f) => {
+        const stat = calcFloorProgress(f, visibleZones);
+        total += stat.total;
+        done += stat.done;
       });
-
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
       const bar = document.getElementById("overallProgressBar");
       const txt = document.getElementById("overallProgressText");
       if (bar) bar.style.width = `${pct}%`;
       if (txt) txt.textContent = `${pct}% (${done}/${total})`;
     }
 
-    // 單層進度局部更新（點擊工項時不必重繪整頁 27 層）
-    function updateSingleFloorProgressInPlace(floorName) {
-      const card = document.querySelector(`section[data-floor-card="${CSS.escape(floorName)}"]`);
-      if (!card) return;
-      const visibleZones = getVisibleZones();
-      let floorTotal = 0;
-      let floorDone = 0;
-      visibleZones.forEach((z) => {
-        const tasksMap = state.floorsData[floorName]?.zones?.[z.id]?.tasks || {};
-        z.tasks.forEach((t) => {
-          floorTotal++;
-          if (tasksMap[t.id]?.completed) floorDone++;
-        });
-      });
-      const floorPct = floorTotal > 0 ? Math.round((floorDone / floorTotal) * 100) : 0;
-      const countEl = card.querySelector("[data-floor-count]");
-      const barEl = card.querySelector("[data-floor-bar]");
-      const pctEl = card.querySelector("[data-floor-pct]");
-      if (countEl) countEl.textContent = `${floorDone} / ${floorTotal} 項完成`;
-      if (barEl) barEl.style.width = `${floorPct}%`;
-      if (pctEl) {
-        pctEl.textContent = `${floorPct}%`;
-        pctEl.className = `text-xs font-bold ${floorPct === 100 ? "text-emerald-400" : "text-slate-300"} tabular-nums w-9 text-right`;
-      }
-    }
+    function buildTaskCardHtml(floorName, zoneId, task, taskData) {
+      const completed = Boolean(taskData?.completed);
+      const handover = isHandoverTask(task);
+      const startText = String(taskData?.start ?? "").trim();
+      const endText = String(taskData?.end ?? "").trim();
 
-    function getTaskButtonClasses(isDone, handover) {
-      const btnStyle = isDone
-        ? "bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-glow-emerald"
+      const btnClass = completed
+        ? "bg-emerald-500 text-slate-950 border-emerald-300 shadow-glow-emerald font-bold"
         : handover
-          ? "bg-slate-900/90 border-cyan-500/40 text-slate-300 hover:bg-slate-800 hover:border-cyan-400/70"
-          : "bg-slate-900/90 border-slate-700/90 text-slate-400 hover:bg-slate-800 hover:text-slate-200";
-      const dotStyle = isDone
-        ? "bg-emerald-400 text-slate-950"
-        : "bg-slate-800 border border-slate-600 text-transparent";
-      return { btnStyle, dotStyle };
-    }
+          ? "bg-slate-800/90 text-cyan-200 border-cyan-500/45 hover:bg-slate-700/90 hover:border-cyan-400"
+          : "bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700/80 hover:text-white hover:border-slate-500";
 
-    function buildScheduleDisplayHtml(task, tData) {
-      const startText = String(tData?.start || "").trim();
-      const endText = String(tData?.end || "").trim();
+      const iconHtml = completed
+        ? `<svg class="w-3.5 h-3.5 shrink-0 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>`
+        : `<span class="w-2 h-2 rounded-full shrink-0 ${handover ? "bg-cyan-400/70" : "bg-slate-600"}"></span>`;
 
-      // 移交工項：按鈕下方顯示「移交時程」
-      if (isHandoverTask(task)) {
-        const val = endText || startText;
-        return `
-          <div class="text-[10px] leading-tight text-slate-400">移交時程</div>
-          <div class="text-[11px] leading-tight font-medium ${val ? "text-cyan-300" : "text-slate-600"} min-h-[15px] break-all">${escapeHtml(val)}</div>
+      let scheduleHtml = "";
+      if (handover) {
+        const displayVal = startText || endText;
+        scheduleHtml = `
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-cyan-400/90 shrink-0">移交時程</span>
+            <span class="truncate text-right ${displayVal ? "text-slate-200 font-medium" : "text-slate-600"}">${escapeHtml(displayVal)}</span>
+          </div>
+        `;
+      } else {
+        scheduleHtml = `
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-slate-400 shrink-0">預定開始</span>
+            <span class="truncate text-right ${startText ? "text-slate-200" : "text-slate-600"}">${escapeHtml(startText)}</span>
+          </div>
+          <div class="flex items-center justify-between gap-1 mt-0.5">
+            <span class="text-slate-400 shrink-0">預定完成</span>
+            <span class="truncate text-right ${endText ? "text-slate-200" : "text-slate-600"}">${escapeHtml(endText)}</span>
+          </div>
         `;
       }
 
-      // 一般工項：永遠顯示「預定開始」與「預定完成」，空白與非日期文字敘述皆照實呈現
-      const isStartNonDateText = startText !== "" && !/\d/.test(startText);
-      const isEndNonDateText = endText !== "" && !/\d/.test(endText);
-
       return `
-        <div class="flex items-start justify-between gap-1 text-[10px] leading-tight min-h-[14px]">
-          <span class="text-slate-500 shrink-0">預定開始</span>
-          <span class="${isStartNonDateText ? "text-amber-300/95" : "text-slate-200"} font-medium tabular-nums text-right break-words min-w-0">${escapeHtml(startText)}</span>
-        </div>
-        <div class="flex items-start justify-between gap-1 text-[10px] leading-tight mt-0.5 min-h-[14px]">
-          <span class="text-slate-500 shrink-0">預定完成</span>
-          <span class="${isEndNonDateText ? "text-amber-300/95" : "text-slate-200"} font-medium tabular-nums text-right break-words min-w-0">${escapeHtml(endText)}</span>
+        <div class="w-[126px] sm:w-[138px] flex flex-col bg-slate-950/60 border ${handover ? "border-cyan-500/30" : "border-slate-800/90"} rounded-xl p-1.5" data-task-card="${escapeHtml(floorName)}|${escapeHtml(zoneId)}|${escapeHtml(task.id)}">
+          <button
+            type="button"
+            data-action="toggle-task"
+            data-floor="${escapeHtml(floorName)}"
+            data-zone="${escapeHtml(zoneId)}"
+            data-task="${escapeHtml(task.id)}"
+            class="task-btn w-full min-h-[38px] px-2 py-1.5 rounded-lg border text-xs flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer ${btnClass}"
+          >
+            ${iconHtml}
+            <span class="break-words line-clamp-2">${escapeHtml(task.name)}</span>
+          </button>
+
+          <button
+            type="button"
+            data-action="edit-schedule"
+            data-floor="${escapeHtml(floorName)}"
+            data-zone="${escapeHtml(zoneId)}"
+            data-task="${escapeHtml(task.id)}"
+            title="點擊修改時程"
+            class="mt-1.5 w-full px-1.5 py-1 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-800/80 text-[10px] leading-tight text-left transition cursor-pointer"
+          >
+            ${scheduleHtml}
+          </button>
         </div>
       `;
     }
 
-    function updateFloorPlanButtonsInPlace() {
-      document.querySelectorAll(".floor-plan-btn").forEach((btn) => {
-        const floorName = btn.dataset.floor;
-        const hasPlan = hasFloorPlan(floorName);
-        if (hasPlan) {
-          btn.className =
-            "floor-plan-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/50 text-xs font-medium transition cursor-pointer shrink-0";
-        } else {
-          btn.className =
-            "floor-plan-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-medium transition cursor-pointer shrink-0";
-        }
-      });
-    }
-
     function renderFloors() {
-      const loadingEl = document.getElementById("loadingOverlay");
       const container = document.getElementById("floorsContainer");
       if (!container) return;
 
-      if (loadingEl) loadingEl.classList.add("hidden");
-      container.classList.remove("hidden");
-
-      const visibleFloors = getSortedFloors().filter(
-        (f) => state.floorFilter === "ALL" || f === state.floorFilter
-      );
       const visibleZones = getVisibleZones();
+      const sortedFloors = getSortedFloors();
+      const floorsToRender = state.floorFilter === "ALL"
+        ? sortedFloors
+        : sortedFloors.filter((f) => f === state.floorFilter);
 
-      if (visibleFloors.length === 0) {
-        container.innerHTML = `<div class="text-center py-12 text-slate-400 text-sm">找不到符合篩選條件的樓層資料</div>`;
+      if (floorsToRender.length === 0) {
+        container.innerHTML = `<div class="text-center py-12 text-slate-400 text-sm">目前沒有符合條件的樓層資料</div>`;
         return;
       }
 
-      const cardsHtml = visibleFloors
+      container.innerHTML = floorsToRender
         .map((floorName) => {
-          let floorTotal = 0;
-          let floorDone = 0;
-          visibleZones.forEach((z) => {
-            const tasksMap = state.floorsData[floorName]?.zones?.[z.id]?.tasks || {};
-            z.tasks.forEach((t) => {
-              floorTotal++;
-              if (tasksMap[t.id]?.completed) floorDone++;
-            });
-          });
-          const floorPct = floorTotal > 0 ? Math.round((floorDone / floorTotal) * 100) : 0;
+          const fData = state.floorsData[floorName] || { floor: floorName, zones: {} };
+          const stat = calcFloorProgress(floorName, visibleZones);
           const hasPlan = hasFloorPlan(floorName);
+
           const planBtnCls = hasPlan
             ? "bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border-cyan-400/50"
             : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700";
 
           const zonesRowsHtml = visibleZones
-            .map((zone) => {
-              const zData = state.floorsData[floorName]?.zones?.[zone.id] || { tasks: {}, remark: "" };
-
-              const tasksHtml = zone.tasks
-                .map((task) => {
-                  const tData = zData.tasks?.[task.id] || { completed: false, start: "", end: "" };
-                  const isDone = !!tData.completed;
-                  const handover = isHandoverTask(task);
-                  const { btnStyle, dotStyle } = getTaskButtonClasses(isDone, handover);
-
-                  return `
-                    <div class="flex flex-col w-[132px] sm:w-[144px] shrink-0">
-                      <button
-                        type="button"
-                        data-action="toggle-task"
-                        data-floor="${escapeHtml(floorName)}"
-                        data-zone="${escapeHtml(zone.id)}"
-                        data-task="${escapeHtml(task.id)}"
-                        data-handover="${handover ? "1" : "0"}"
-                        class="task-btn w-full min-h-[46px] px-2.5 py-2 rounded-xl border flex items-center justify-between gap-1.5 text-left cursor-pointer ${btnStyle}"
-                      >
-                        <span class="text-xs font-semibold leading-tight break-words">${escapeHtml(task.name)}</span>
-                        <span data-task-dot class="w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${dotStyle}">
-                          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-                          </svg>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        data-action="edit-schedule"
-                        data-floor="${escapeHtml(floorName)}"
-                        data-zone="${escapeHtml(zone.id)}"
-                        data-task="${escapeHtml(task.id)}"
-                        title="點擊編輯時程"
-                        class="mt-1 w-full px-2 py-1 rounded-lg bg-slate-950/70 hover:bg-slate-800/90 border border-slate-800/90 hover:border-slate-600 text-left transition cursor-pointer"
-                      >
-                        ${buildScheduleDisplayHtml(task, tData)}
-                      </button>
-                    </div>
-                  `;
-                })
+            .map((z) => {
+              const zData = fData.zones?.[z.id] || { tasks: {}, remark: "" };
+              const tasksHtml = z.tasks
+                .map((t) => buildTaskCardHtml(floorName, z.id, t, zData.tasks?.[t.id]))
                 .join("");
 
               return `
-                <div class="flex flex-col lg:flex-row lg:items-stretch gap-3 py-3 border-t border-slate-800/80 first:border-t-0">
-                  <!-- 左側：區域名稱（照實顯示 Excel 分頁名稱） -->
-                  <div class="lg:w-44 xl:w-48 shrink-0 flex items-center">
-                    <div class="w-full px-3 py-2 rounded-xl bg-slate-800/70 border border-slate-700/80 text-xs sm:text-sm font-semibold text-slate-200 break-words leading-snug">
-                      ${escapeHtml(zone.name)}
-                    </div>
+                <div class="p-3 sm:p-3.5 border-t border-slate-800/80 flex flex-col md:flex-row gap-2.5 md:gap-3 items-stretch">
+                  <!-- 左側區域名稱標籤 -->
+                  <div class="md:w-36 lg:w-40 shrink-0 flex items-center md:items-start md:pt-1.5">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-700/90 text-xs font-semibold text-slate-200 leading-snug break-words">
+                      ${escapeHtml(z.name)}
+                    </span>
                   </div>
 
-                  <!-- 中間與右側：工項按鈕依螢幕寬度自動換行，備註欄永遠保持在右側 -->
-                  <div class="flex-1 min-w-0 flex flex-row items-stretch gap-2.5 sm:gap-3">
-                    <div class="flex-1 min-w-0 flex flex-wrap items-start content-start gap-2">
+                  <!-- 中間工項按鈕區（自動換行）＋ 右側固定備註框 -->
+                  <div class="flex-1 min-w-0 flex items-stretch gap-2.5 sm:gap-3">
+                    <div class="flex-1 min-w-0 flex flex-wrap gap-2 content-start">
                       ${tasksHtml}
                     </div>
 
-                    <!-- 右側：各區域備註輸入欄（永遠位於工項按鈕右側） -->
-                    <div class="w-28 sm:w-44 md:w-52 xl:w-60 shrink-0 flex flex-col">
+                    <!-- 永遠固定在工項按鈕最右邊的備註框 -->
+                    <div class="w-28 sm:w-44 lg:w-52 shrink-0 flex flex-col">
+                      <label class="text-[10px] font-medium text-slate-400 mb-1 px-0.5">備註</label>
                       <textarea
-                        rows="2"
-                        data-remark-floor="${escapeHtml(floorName)}"
-                        data-remark-zone="${escapeHtml(zone.id)}"
-                        placeholder="輸入本區備註..."
-                        class="remark-input w-full flex-1 min-h-[82px] bg-slate-950/80 border border-slate-700/80 focus:border-emerald-500 rounded-xl px-2.5 py-2 text-xs text-slate-200 placeholder-slate-500 resize-none focus:outline-none focus:ring-1 focus:ring-emerald-500/60 transition"
+                        data-action="remark-input"
+                        data-floor="${escapeHtml(floorName)}"
+                        data-zone="${escapeHtml(z.id)}"
+                        placeholder="輸入備註..."
+                        rows="3"
+                        class="flex-1 w-full min-h-[76px] bg-slate-950/80 hover:bg-slate-950 focus:bg-slate-950 border border-slate-700/90 focus:border-emerald-500 rounded-xl px-2.5 py-2 text-xs text-slate-100 placeholder-slate-500 resize-y focus:outline-none focus:ring-1 focus:ring-emerald-500 transition"
                       >${escapeHtml(zData.remark || "")}</textarea>
                     </div>
                   </div>
@@ -1144,789 +1329,174 @@
             .join("");
 
           return `
-            <section data-floor-card="${escapeHtml(floorName)}" class="floor-card bg-slate-900/85 border border-slate-800 rounded-2xl shadow-lg overflow-hidden">
-              <!-- 樓層標題列：樓層標籤 + 進度棒 + 平面圖按鈕 -->
-              <div class="px-3.5 sm:px-5 py-2.5 bg-slate-800/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+            <section class="floor-card bg-slate-900/90 border border-slate-800 rounded-2xl shadow-lg overflow-hidden" data-floor-card="${escapeHtml(floorName)}">
+              <!-- 樓層頂部標題、進度棒與平面圖按鈕 -->
+              <div class="px-3.5 sm:px-4 py-2.5 bg-slate-800/50 flex flex-wrap items-center justify-between gap-2.5">
                 <div class="flex items-center gap-2.5">
-                  <span class="px-2.5 py-1 rounded-xl bg-slate-950 text-white font-bold text-sm sm:text-base tracking-wide border border-slate-700 min-w-[54px] text-center">
+                  <span class="px-2.5 py-1 rounded-xl bg-gradient-to-br from-slate-700 to-slate-800 border border-slate-600/80 text-sm sm:text-base font-bold text-white tracking-wide min-w-[52px] text-center">
                     ${escapeHtml(floorName)}
                   </span>
-                  <span data-floor-count class="text-xs text-slate-400 tabular-nums">${floorDone} / ${floorTotal} 項完成</span>
+                  <span class="text-xs text-slate-400 tabular-nums" data-floor-count="${escapeHtml(floorName)}">已完成 ${stat.done} / ${stat.total} 項</span>
                 </div>
 
-                <!-- 進度棒與右側「平面圖」按鈕 -->
-                <div class="flex items-center gap-2.5 flex-1 sm:flex-initial justify-end">
-                  <div class="flex items-center gap-2 min-w-[120px] sm:min-w-[170px]">
-                    <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-700/70">
-                      <div data-floor-bar class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-300" style="width: ${floorPct}%"></div>
+                <!-- 進度棒 + 平面圖按鈕 -->
+                <div class="flex items-center gap-2.5 sm:gap-3 flex-1 sm:flex-initial justify-end">
+                  <div class="flex items-center gap-2 flex-1 sm:flex-initial max-w-[200px] sm:w-40">
+                    <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-700/60">
+                      <div data-floor-bar="${escapeHtml(floorName)}" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-300" style="width: ${stat.pct}%"></div>
                     </div>
-                    <span data-floor-pct class="text-xs font-bold ${floorPct === 100 ? "text-emerald-400" : "text-slate-300"} tabular-nums w-9 text-right">${floorPct}%</span>
+                    <span data-floor-pct="${escapeHtml(floorName)}" class="text-xs font-bold text-emerald-400 tabular-nums w-9 text-right">${stat.pct}%</span>
                   </div>
 
                   <button
                     type="button"
                     data-action="open-floor-plan"
                     data-floor="${escapeHtml(floorName)}"
-                    class="floor-plan-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition cursor-pointer shrink-0 ${planBtnCls}"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition cursor-pointer shrink-0 ${planBtnCls}"
+                    title="檢視或上傳 ${escapeHtml(floorName)} 平面圖"
                   >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
                     </svg>
                     <span>平面圖</span>
+                    ${hasPlan ? `<span class="w-1.5 h-1.5 rounded-full bg-cyan-300"></span>` : ""}
                   </button>
                 </div>
               </div>
 
-              <!-- 樓層三區內容 -->
-              <div class="px-3.5 sm:px-5 py-1">
-                ${zonesRowsHtml}
-              </div>
+              <!-- 該樓層各區域列 -->
+              <div>${zonesRowsHtml}</div>
             </section>
           `;
         })
         .join("");
+    }
 
-      container.innerHTML = cardsHtml;
+    // 局部更新單一工項按鈕與該樓層/總進度（點擊零延遲，不重繪整頁）
+    function updateSingleTaskUI(floorName, zoneId, taskId) {
+      const zone = state.meta.zones.find((z) => z.id === zoneId);
+      const task = zone?.tasks.find((t) => t.id === taskId);
+      const taskData = state.floorsData[floorName]?.zones?.[zoneId]?.tasks?.[taskId];
+      if (!task || !taskData) return;
+
+      const cardEl = document.querySelector(`[data-task-card="${CSS.escape(`${floorName}|${zoneId}|${taskId}`)}"]`);
+      if (cardEl) {
+        const temp = document.createElement("div");
+        temp.innerHTML = buildTaskCardHtml(floorName, zoneId, task, taskData);
+        cardEl.replaceWith(temp.firstElementChild);
+      }
+
+      const visibleZones = getVisibleZones();
+      const stat = calcFloorProgress(floorName, visibleZones);
+      const bar = document.querySelector(`[data-floor-bar="${CSS.escape(floorName)}"]`);
+      const pct = document.querySelector(`[data-floor-pct="${CSS.escape(floorName)}"]`);
+      const cnt = document.querySelector(`[data-floor-count="${CSS.escape(floorName)}"]`);
+      if (bar) bar.style.width = `${stat.pct}%`;
+      if (pct) pct.textContent = `${stat.pct}%`;
+      if (cnt) cnt.textContent = `已完成 ${stat.done} / ${stat.total} 項`;
+
+      renderOverallProgress();
     }
 
     // =========================================================================
-    // 4. 樓層清單互動事件委派（局部極速更新，零延遲回饋）
-    // =========================================================================
-    const floorsContainerEl = document.getElementById("floorsContainer");
-
-    floorsContainerEl.addEventListener("click", async (e) => {
-      const btn = e.target.closest("button[data-action]");
-      if (!btn) return;
-
-      const action = btn.dataset.action;
-      const floor = btn.dataset.floor;
-      const zoneId = btn.dataset.zone;
-      const taskId = btn.dataset.task;
-
-      if (action === "toggle-task") {
-        ensureFloorsDataIntegrity();
-        const taskObj = state.floorsData[floor]?.zones?.[zoneId]?.tasks?.[taskId];
-        if (!taskObj) return;
-        taskObj.completed = !taskObj.completed;
-
-        // 局部更新單顆按鈕與進度棒，不再重繪全部 27 層
-        const handover = btn.dataset.handover === "1";
-        const { btnStyle, dotStyle } = getTaskButtonClasses(taskObj.completed, handover);
-        btn.className = `task-btn w-full min-h-[46px] px-2.5 py-2 rounded-xl border flex items-center justify-between gap-1.5 text-left cursor-pointer ${btnStyle}`;
-        const dotEl = btn.querySelector("[data-task-dot]");
-        if (dotEl) {
-          dotEl.className = `w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${dotStyle}`;
-        }
-
-        updateSingleFloorProgressInPlace(floor);
-        renderOverallProgress();
-        await syncFloorFieldToCloud(floor, `zones.${zoneId}.tasks.${taskId}.completed`, taskObj.completed);
-      } else if (action === "edit-schedule") {
-        const zoneMeta = state.meta.zones.find((z) => z.id === zoneId);
-        const taskMeta = zoneMeta?.tasks?.find((t) => t.id === taskId);
-        const taskObj = state.floorsData[floor]?.zones?.[zoneId]?.tasks?.[taskId] || { start: "", end: "" };
-        if (!taskMeta) return;
-
-        const handover = isHandoverTask(taskMeta);
-        document.getElementById("editScheduleTitle").textContent = `${floor} ‧ ${zoneMeta.name} ‧ ${taskMeta.name}`;
-        document.getElementById("editFloorKey").value = floor;
-        document.getElementById("editZoneId").value = zoneId;
-        document.getElementById("editTaskId").value = taskId;
-        document.getElementById("editIsHandover").value = handover ? "1" : "0";
-
-        if (handover) {
-          document.getElementById("editStartLabel").textContent = "移交時程";
-          document.getElementById("editStartInput").value = taskObj.end || taskObj.start || "";
-          document.getElementById("editEndGroup").classList.add("hidden");
-        } else {
-          document.getElementById("editStartLabel").textContent = "預定開始日期（或文字說明）";
-          document.getElementById("editStartInput").value = taskObj.start || "";
-          document.getElementById("editEndInput").value = taskObj.end || "";
-          document.getElementById("editEndGroup").classList.remove("hidden");
-        }
-        openModal("editScheduleModal");
-      } else if (action === "open-floor-plan") {
-        openFloorPlanModal(floor);
-      }
-    });
-
-    floorsContainerEl.addEventListener("input", (e) => {
-      const textarea = e.target.closest("textarea.remark-input");
-      if (!textarea) return;
-
-      const floor = textarea.dataset.remarkFloor;
-      const zoneId = textarea.dataset.remarkZone;
-      const val = textarea.value;
-
-      ensureFloorsDataIntegrity();
-      state.floorsData[floor].zones[zoneId].remark = val;
-      saveLocalBackup();
-
-      const timerKey = `${floor}_${zoneId}`;
-      if (remarkSaveTimers.has(timerKey)) {
-        clearTimeout(remarkSaveTimers.get(timerKey));
-      }
-      remarkSaveTimers.set(
-        timerKey,
-        setTimeout(() => {
-          syncFloorFieldToCloud(floor, `zones.${zoneId}.remark`, val);
-          remarkSaveTimers.delete(timerKey);
-        }, 500)
-      );
-    });
-
-    // =========================================================================
-    // 5. Excel 智慧匯入（按需載入 SheetJS，支援 3 分頁、合併儲存格、日期序號與雙列結構）
-    // =========================================================================
-    function formatExcelCellValue(val, date1904 = false, numFmt = "") {
-      if (val === null || val === undefined || val === "") return "";
-      if (val instanceof Date && !isNaN(val)) {
-        return formatYMD(val);
-      }
-      if (typeof val === 'number') {
-        const fmt = typeof numFmt === 'string' ? numFmt : "";
-        const isDateFmt = !!(fmt && window.XLSX?.SSF && typeof window.XLSX.SSF.is_date === 'function' && window.XLSX.SSF.is_date(fmt));
-        if (isDateFmt || (val > 25000 && val < 80000)) {
-          const parsed = window.XLSX.SSF.parse_date_code(val, { date1904: !!date1904 });
-          if (parsed && parsed.y && parsed.m && parsed.d) {
-            const cleanFmt = fmt.replace(/"[^"]*"/g, '');
-            const hasMonthAndDay = /[md]/i.test(cleanFmt) && /m/i.test(cleanFmt) && /d/i.test(cleanFmt);
-            const hasYear = /[ye]/i.test(cleanFmt);
-            if (hasMonthAndDay && !hasYear) {
-              return `${parsed.m}/${parsed.d}`;
-            }
-            return `${parsed.y}/${String(parsed.m).padStart(2, '0')}/${String(parsed.d).padStart(2, '0')}`;
-          }
-        }
-        return String(val).trim();
-      }
-      return String(val).trim();
-    }
-
-    function getCellFormattedValue(ws, r, c, date1904 = false) {
-      const addr = window.XLSX.utils.encode_cell({ r, c });
-      const cell = ws[addr];
-      if (!cell || cell.v === undefined || cell.v === null || cell.v === "") return "";
-      if (cell.t === 'd') {
-        return cell.v instanceof Date && !isNaN(cell.v) ? formatYMD(cell.v) : String(cell.w || "").trim();
-      }
-      if (cell.t === 'n') {
-        return formatExcelCellValue(cell.v, date1904, cell.z || "");
-      }
-      return String(cell.v).trim();
-    }
-
-    function splitScheduleRange(cellStr) {
-      const s = String(cellStr || "").trim();
-      if (!s) return { start: "", end: "" };
-
-      if (/[~～至到–—－]|\r?\n/.test(s)) {
-        const parts = s.split(/\s*(?:[~～至到–—－]|\r?\n)\s*/).map((p) => p.trim()).filter(Boolean);
-        return { start: parts[0] || "", end: parts[1] || "" };
-      }
-
-      const hyphenRangeMatch = s.match(
-        /^(\d{1,4}[\/\.年]\d{1,2}(?:[\/\.月]\d{1,2}日?)?|\d{4}-\d{1,2}-\d{1,2})\s*-\s*(\d{1,4}[\/\.年]\d{1,2}(?:[\/\.月]\d{1,2}日?)?|\d{4}-\d{1,2}-\d{1,2})$/
-      );
-      if (hyphenRangeMatch) {
-        return { start: hyphenRangeMatch[1].trim(), end: hyphenRangeMatch[2].trim() };
-      }
-
-      const spaceRangeMatch = s.match(
-        /^(\d{1,4}[\/\.年-]\d{1,2}(?:[\/\.月-]\d{1,2}日?)?)\s+(\d{1,4}[\/\.年-]\d{1,2}(?:[\/\.月-]\d{1,2}日?)?)$/
-      );
-      if (spaceRangeMatch) {
-        return { start: spaceRangeMatch[1].trim(), end: spaceRangeMatch[2].trim() };
-      }
-
-      return { start: s, end: "" };
-    }
-
-    function parseCompletionFlag(val) {
-      if (val === true || val === 1) return true;
-      const s = String(val || "").trim().toLowerCase();
-      return ['完成', '已完成', 'v', '✓', '✔', 'o', 'ok', 'yes', 'true', '1', 'done'].includes(s);
-    }
-
-    async function handleExcelImport(file) {
-      try {
-        showToast("正在載入 Excel 解析模組...", "info");
-        const XLSX = await ensureXLSXLoaded();
-
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-          try {
-            const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, { type: 'array', cellDates: false, cellNF: true });
-            const date1904 = !!workbook.Workbook?.WBProps?.date1904;
-
-            if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
-              showToast("Excel 檔案中找不到任何工作表", "error");
-              return;
-            }
-
-            const sheetNames = workbook.SheetNames.slice(0, 3);
-            const newZones = [];
-            const detectedFloorsSet = new Set();
-            const parsedSheetMaps = [];
-
-            sheetNames.forEach((sheetName, zIdx) => {
-              const exactSheetName = String(sheetName || "").trim();
-              const ws = workbook.Sheets[sheetName];
-              if (!ws || !ws['!ref']) {
-                newZones.push({ id: `z${zIdx}`, name: exactSheetName, tasks: [{ id: HANDOVER_TASK_ID, name: "移交" }] });
-                parsedSheetMaps.push({});
-                return;
-              }
-
-              const range = XLSX.utils.decode_range(ws['!ref']);
-              const maxRows = range.e.r + 1;
-              const maxCols = range.e.c + 1;
-              const merges = ws['!merges'] || [];
-
-              const grid = Array.from({ length: maxRows }, (_, r) =>
-                Array.from({ length: maxCols }, (_, c) => getCellFormattedValue(ws, r, c, date1904))
-              );
-
-              let headerRowIdx = 0;
-              for (let r = 0; r < Math.min(3, maxRows); r++) {
-                const nonEmptyCount = grid[r].filter((v) => v !== "").length;
-                if (nonEmptyCount >= 2) {
-                  headerRowIdx = r;
-                  break;
-                }
-              }
-
-              const headerRow0 = grid[headerRowIdx] || [];
-              const headerRow1 = grid[headerRowIdx + 1] || [];
-
-              let floorColIdx = 0;
-              if (!headerRow0[0] && /樓層|floor/i.test(headerRow0[1] || "")) {
-                floorColIdx = 1;
-              }
-
-              const row1Joined = headerRow1.slice(floorColIdx + 1).join(" ");
-              const hasSubHeaderRow = /開始|結束|完成|完工|狀態|起|迄|訖|時程|進場|退場|預計|預定|start|end|status/i.test(row1Joined);
-              const dataStartRow = hasSubHeaderRow ? headerRowIdx + 2 : headerRowIdx + 1;
-
-              let rowTypeCol = -1;
-              const candidateTypeCol = floorColIdx + 1;
-              if (candidateTypeCol < maxCols) {
-                let typeLabelHits = 0;
-                for (let r = dataStartRow; r < Math.min(dataStartRow + 8, maxRows); r++) {
-                  if (/開始|結束|完成|完工|起|迄|訖|進場|退場|start|end/i.test(grid[r]?.[candidateTypeCol] || "")) {
-                    typeLabelHits++;
-                  }
-                }
-                if (typeLabelHits >= 2) {
-                  rowTypeCol = candidateTypeCol;
-                }
-              }
-
-              merges.forEach((m) => {
-                if (m.s.r >= dataStartRow && m.e.r > m.s.r && m.s.c > floorColIdx && m.s.c !== rowTypeCol) {
-                  const topFloor = grid[m.s.r]?.[floorColIdx] || "";
-                  const nextFloor = grid[m.s.r + 1]?.[floorColIdx] || "";
-                  if (topFloor && nextFloor && topFloor !== nextFloor) {
-                    const topVal = grid[m.s.r]?.[m.s.c] || "";
-                    for (let r = m.s.r + 1; r <= m.e.r; r++) {
-                      if (grid[r] && !grid[r][m.s.c]) {
-                        grid[r][m.s.c] = topVal;
-                      }
-                    }
-                  }
-                }
-              });
-
-              const colTaskGroups = [];
-              let remarkColIdx = -1;
-              let c = Math.max(floorColIdx, rowTypeCol) + 1;
-
-              while (c < maxCols) {
-                const rawHeader = String(headerRow0[c] || "").replace(/\r?\n/g, " ").trim();
-                const mergeInfo = merges.find((m) => m.s.r === headerRowIdx && m.s.c === c);
-                const span = mergeInfo ? (mergeInfo.e.c - mergeInfo.s.c + 1) : 1;
-
-                if (/備註|remark|note/i.test(rawHeader)) {
-                  remarkColIdx = c;
-                  c += span;
-                  continue;
-                }
-
-                if (rawHeader !== "") {
-                  let effectiveSpan = span;
-                  if (span === 1) {
-                    if (hasSubHeaderRow) {
-                      let lookAhead = c + 1;
-                      while (
-                        lookAhead < maxCols &&
-                        String(headerRow0[lookAhead] || "").trim() === "" &&
-                        String(headerRow1[lookAhead] || "").trim() !== ""
-                      ) {
-                        effectiveSpan++;
-                        lookAhead++;
-                      }
-                    } else {
-                      let lookAhead = c + 1;
-                      while (
-                        lookAhead < maxCols &&
-                        String(headerRow0[lookAhead] || "").trim() === ""
-                      ) {
-                        let colHasData = false;
-                        for (let r = dataStartRow; r < maxRows; r++) {
-                          if (grid[r]?.[lookAhead] !== "") {
-                            colHasData = true;
-                            break;
-                          }
-                        }
-                        if (colHasData) {
-                          effectiveSpan++;
-                          lookAhead++;
-                        } else {
-                          break;
-                        }
-                      }
-                    }
-                  }
-
-                  let startCol = c;
-                  let endCol = effectiveSpan >= 2 ? c + 1 : c;
-                  let statusCol = effectiveSpan >= 3 ? c + 2 : -1;
-
-                  if (hasSubHeaderRow && effectiveSpan >= 2) {
-                    for (let k = c; k < c + effectiveSpan; k++) {
-                      const sub = String(headerRow1[k] || "").trim();
-                      if (/開始|起|進場|start/i.test(sub)) startCol = k;
-                      else if (/完成|結束|完工|迄|訖|退場|end/i.test(sub)) endCol = k;
-                      else if (/狀態|完成度|進度|status/i.test(sub)) statusCol = k;
-                      else if (/移交|時程/i.test(sub)) {
-                        startCol = k;
-                        endCol = k;
-                      }
-                    }
-                  }
-
-                  const taskId = isHandoverTask(rawHeader) ? HANDOVER_TASK_ID : `t${colTaskGroups.length}`;
-                  colTaskGroups.push({
-                    id: taskId,
-                    name: rawHeader,
-                    startCol,
-                    endCol,
-                    statusCol,
-                    singleColRange: effectiveSpan === 1 || (effectiveSpan === 2 && statusCol !== -1) || startCol === endCol
-                  });
-
-                  c += effectiveSpan;
-                } else {
-                  c++;
-                }
-              }
-
-              const hasHandoverCol = colTaskGroups.some((g) => isHandoverTask(g.name));
-              const zoneTasks = colTaskGroups.map((g) => ({ id: g.id, name: g.name }));
-              if (!hasHandoverCol) {
-                zoneTasks.push({ id: HANDOVER_TASK_ID, name: "移交" });
-              }
-
-              newZones.push({
-                id: `z${zIdx}`,
-                name: exactSheetName,
-                tasks: zoneTasks
-              });
-
-              const floorMap = {};
-              let lastFloorName = "";
-
-              for (let r = dataStartRow; r < maxRows; r++) {
-                const row = grid[r];
-                if (!row) continue;
-
-                let floorRaw = String(row[floorColIdx] || "").trim();
-                const rowHasAnyTaskData = colTaskGroups.some((g) => row[g.startCol] !== "" || row[g.endCol] !== "");
-                const remarkInRow = remarkColIdx !== -1 ? String(row[remarkColIdx] || "").trim() : "";
-
-                let isContinuationRow = false;
-                if (!floorRaw) {
-                  if (lastFloorName && (rowHasAnyTaskData || remarkInRow)) {
-                    floorRaw = lastFloorName;
-                    isContinuationRow = true;
-                  } else {
-                    continue;
-                  }
-                } else {
-                  if (/^\d+$/.test(floorRaw)) {
-                    floorRaw = `${floorRaw}F`;
-                  }
-                  if (floorMap[floorRaw]) {
-                    isContinuationRow = true;
-                  }
-                  lastFloorName = floorRaw;
-                }
-
-                detectedFloorsSet.add(floorRaw);
-
-                const rowTypeText = rowTypeCol !== -1 ? String(row[rowTypeCol] || "").trim() : "";
-                const isExplicitEndRow = rowTypeText !== "" && /完成|結束|完工|迄|訖|退場|end/i.test(rowTypeText);
-                const isExplicitStartRow = rowTypeText !== "" && /開始|起|進場|start/i.test(rowTypeText);
-
-                if (!floorMap[floorRaw]) {
-                  const tasksObj = {};
-                  colTaskGroups.forEach((g) => {
-                    let startVal = "";
-                    let endVal = "";
-                    let completedVal = false;
-
-                    if (g.singleColRange) {
-                      const cellStr = row[g.startCol] || "";
-                      if (isExplicitEndRow) {
-                        endVal = cellStr;
-                      } else if (isExplicitStartRow) {
-                        startVal = cellStr;
-                      } else {
-                        const splitRes = splitScheduleRange(cellStr);
-                        startVal = splitRes.start;
-                        endVal = splitRes.end;
-                      }
-                    } else {
-                      startVal = row[g.startCol] || "";
-                      endVal = row[g.endCol] || "";
-                    }
-
-                    if (g.statusCol !== -1) {
-                      completedVal = parseCompletionFlag(row[g.statusCol]);
-                    } else {
-                      const prevZone = state.meta.zones[zIdx];
-                      const prevTask = prevZone?.tasks?.find((pt) => pt.name === g.name);
-                      if (prevZone && prevTask) {
-                        completedVal = !!state.floorsData[floorRaw]?.zones?.[prevZone.id]?.tasks?.[prevTask.id]?.completed;
-                      }
-                    }
-
-                    tasksObj[g.id] = {
-                      completed: completedVal,
-                      start: startVal,
-                      end: endVal
-                    };
-                  });
-
-                  if (!hasHandoverCol) {
-                    const prevZone = state.meta.zones[zIdx];
-                    const prevHandover = prevZone?.tasks?.find((pt) => isHandoverTask(pt));
-                    const prevData = (prevZone && prevHandover)
-                      ? state.floorsData[floorRaw]?.zones?.[prevZone.id]?.tasks?.[prevHandover.id]
-                      : null;
-                    tasksObj[HANDOVER_TASK_ID] = prevData
-                      ? { ...prevData }
-                      : { completed: false, start: "", end: "" };
-                  }
-
-                  floorMap[floorRaw] = {
-                    tasks: tasksObj,
-                    remark: remarkInRow
-                  };
-                } else if (isContinuationRow) {
-                  const existingFloor = floorMap[floorRaw];
-                  colTaskGroups.forEach((g) => {
-                    const tObj = existingFloor.tasks[g.id];
-                    if (!tObj) return;
-                    const cellVal = row[g.startCol] || "";
-                    if (cellVal) {
-                      if (isExplicitStartRow) {
-                        tObj.start = cellVal;
-                      } else {
-                        tObj.end = cellVal;
-                      }
-                    }
-                    if (g.statusCol !== -1 && row[g.statusCol]) {
-                      tObj.completed = parseCompletionFlag(row[g.statusCol]);
-                    }
-                  });
-                  if (remarkInRow && !existingFloor.remark) {
-                    existingFloor.remark = remarkInRow;
-                  }
-                }
-              }
-
-              parsedSheetMaps.push(floorMap);
-            });
-
-            let finalFloors = Array.from(detectedFloorsSet);
-            if (finalFloors.length === 0) {
-              finalFloors = [...DEFAULT_FLOORS];
-            } else {
-              finalFloors.sort((a, b) => {
-                const numA = parseInt(a.replace(/[^0-9-]/g, ''), 10);
-                const numB = parseInt(b.replace(/[^0-9-]/g, ''), 10);
-                if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-                return a.localeCompare(b, 'zh-TW');
-              });
-            }
-
-            state.meta = {
-              floors: finalFloors,
-              zones: newZones,
-              floorPlanFlags: state.meta.floorPlanFlags || {},
-              updatedAt: Date.now()
-            };
-            ensureHandoverTaskInMeta();
-            const newFloorsData = {};
-            finalFloors.forEach((f) => {
-              const zonesObj = {};
-              newZones.forEach((z, zIdx) => {
-                const sheetFloor = parsedSheetMaps[zIdx]?.[f];
-                if (sheetFloor) {
-                  zonesObj[z.id] = sheetFloor;
-                } else {
-                  const emptyTasks = {};
-                  z.tasks.forEach((t) => {
-                    emptyTasks[t.id] = { completed: false, start: "", end: "" };
-                  });
-                  zonesObj[z.id] = { tasks: emptyTasks, remark: "" };
-                }
-              });
-              newFloorsData[f] = { floor: f, zones: zonesObj };
-            });
-
-            state.floorsData = newFloorsData;
-            state.activeZoneFilter = "ALL";
-            state.floorFilter = "ALL";
-
-            renderAll();
-            await saveFullProjectToCloud();
-
-            const totalTasksCount = newZones.reduce((sum, z) => sum + z.tasks.length, 0);
-            showToast(`成功匯入「${file.name}」！共 ${newZones.length} 區、${finalFloors.length} 層、${totalTasksCount} 項工項`, "success");
-          } catch (err) {
-            console.error("Excel 匯入解析錯誤:", err);
-            showToast("匯入失敗：請確認檔案為有效的 Excel (.xlsx / .xls) 格式", "error");
-          }
-        };
-        reader.readAsArrayBuffer(file);
-      } catch (err) {
-        console.error("載入 Excel 模組失敗:", err);
-        showToast("無法載入 Excel 模組，請確認網路連線", "error");
-      }
-    }
-
-    // =========================================================================
-    // 6. Excel 標準格式匯出（按需載入 SheetJS）
-    // =========================================================================
-    async function handleExcelExport() {
-      try {
-        if (typeof window.XLSX === "undefined") {
-          showToast("正在載入 Excel 匯出模組...", "info");
-        }
-        const XLSX = await ensureXLSXLoaded();
-        const wb = XLSX.utils.book_new();
-
-        state.meta.zones.forEach((zone) => {
-          const aoa = [];
-          const merges = [];
-
-          const row0 = ["樓層"];
-          const row1 = [""];
-
-          let colIdx = 1;
-          zone.tasks.forEach((task) => {
-            if (isHandoverTask(task)) {
-              row0.push(task.name, "");
-              row1.push("移交時程", "完成狀態");
-              merges.push({ s: { r: 0, c: colIdx }, e: { r: 0, c: colIdx + 1 } });
-              colIdx += 2;
-            } else {
-              row0.push(task.name, "", "");
-              row1.push("預定開始", "預定完成", "完成狀態");
-              merges.push({ s: { r: 0, c: colIdx }, e: { r: 0, c: colIdx + 2 } });
-              colIdx += 3;
-            }
-          });
-
-          row0.push("備註");
-          row1.push("");
-          merges.push({ s: { r: 0, c: 0 }, e: { r: 1, c: 0 } });
-          merges.push({ s: { r: 0, c: colIdx }, e: { r: 1, c: colIdx } });
-
-          aoa.push(row0, row1);
-
-          state.meta.floors.forEach((floorName) => {
-            const zData = state.floorsData[floorName]?.zones?.[zone.id] || { tasks: {}, remark: "" };
-            const row = [floorName];
-            zone.tasks.forEach((task) => {
-              const t = zData.tasks?.[task.id] || { completed: false, start: "", end: "" };
-              if (isHandoverTask(task)) {
-                row.push(t.end || t.start || "", t.completed ? "完成" : "未完成");
-              } else {
-                row.push(t.start || "", t.end || "", t.completed ? "完成" : "未完成");
-              }
-            });
-            row.push(zData.remark || "");
-            aoa.push(row);
-          });
-
-          const ws = XLSX.utils.aoa_to_sheet(aoa);
-          ws['!merges'] = merges;
-
-          const colsWidth = [{ wch: 8 }];
-          zone.tasks.forEach((task) => {
-            if (isHandoverTask(task)) {
-              colsWidth.push({ wch: 14 }, { wch: 9 });
-            } else {
-              colsWidth.push({ wch: 12 }, { wch: 12 }, { wch: 9 });
-            }
-          });
-          colsWidth.push({ wch: 28 });
-          ws['!cols'] = colsWidth;
-
-          const safeSheetName = zone.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || `區域${zone.id}`;
-          XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
-        });
-
-        const today = new Date();
-        const dateTag = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
-        const fileName = `裝修進度總表_${dateTag}.xlsx`;
-        XLSX.writeFile(wb, fileName);
-
-        showToast(`已匯出「${fileName}」，修改後可直接重新匯入更新`, "success");
-      } catch (err) {
-        console.error("匯出 Excel 失敗:", err);
-        showToast("匯出 Excel 時發生錯誤", "error");
-      }
-    }
-
-    // =========================================================================
-    // 7. 彈出視窗與工具函式
+    // 4. 事件互動：點擊工項、編輯時程、備註防抖同步、新增工項、平面圖檢視
     // =========================================================================
     function openModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
-      el.classList.remove('hidden');
-      el.classList.add('flex');
+      el.classList.remove("hidden");
+      el.classList.add("flex");
     }
 
     function closeModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
-      el.classList.add('hidden');
-      el.classList.remove('flex');
+      el.classList.add("hidden");
+      el.classList.remove("flex");
     }
 
-    function showToast(message, type = "info") {
-      const container = document.getElementById('toastContainer');
-      const toast = document.createElement('div');
-      const colors = {
-        success: "bg-emerald-900/95 border-emerald-500/60 text-emerald-100",
-        error: "bg-rose-900/95 border-rose-500/60 text-rose-100",
-        info: "bg-slate-800/95 border-slate-600 text-slate-100"
-      };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-      toast.textContent = message;
-      container.appendChild(toast);
+    // 事件委派：樓層容器內所有互動
+    const floorsContainerEl = document.getElementById("floorsContainer");
+    floorsContainerEl?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
 
-      requestAnimationFrame(() => {
-        toast.classList.remove('translate-y-2', 'opacity-0');
-      });
+      if (action === "toggle-task") {
+        const { floor, zone, task } = btn.dataset;
+        const taskObj = state.floorsData[floor]?.zones?.[zone]?.tasks?.[task];
+        if (!taskObj) return;
 
-      setTimeout(() => {
-        toast.classList.add('opacity-0', 'translate-y-2');
-        setTimeout(() => toast.remove(), 300);
-      }, 3600);
-    }
+        taskObj.completed = !taskObj.completed;
+        updateSingleTaskUI(floor, zone, task);
+        await persistTaskField(floor, zone, task, { completed: taskObj.completed });
+      } else if (action === "edit-schedule") {
+        const { floor, zone, task } = btn.dataset;
+        const zoneObj = state.meta.zones.find((z) => z.id === zone);
+        const taskObjMeta = zoneObj?.tasks.find((t) => t.id === task);
+        const taskData = state.floorsData[floor]?.zones?.[zone]?.tasks?.[task];
+        if (!zoneObj || !taskObjMeta || !taskData) return;
 
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-    }
+        const handover = isHandoverTask(taskObjMeta);
+        document.getElementById("editFloorKey").value = floor;
+        document.getElementById("editZoneId").value = zone;
+        document.getElementById("editTaskId").value = task;
+        document.getElementById("editIsHandover").value = handover ? "1" : "0";
+        document.getElementById("editScheduleTitle").textContent = `${floor} ‧ ${zoneObj.name} ‧ ${taskObjMeta.name}`;
 
-    // =========================================================================
-    // 8. 綁定全域控制按鈕事件
-    // =========================================================================
-    const fileInput = document.getElementById('excelFileInput');
-    document.getElementById('btnImportExcel').addEventListener('click', () => {
-      fileInput.value = "";
-      fileInput.click();
-    });
-    fileInput.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (file) handleExcelImport(file);
-    });
+        const startLabel = document.getElementById("editStartLabel");
+        const endGroup = document.getElementById("editEndGroup");
+        const startInput = document.getElementById("editStartInput");
+        const endInput = document.getElementById("editEndInput");
 
-    document.getElementById('btnExportExcel').addEventListener('click', handleExcelExport);
-
-    document.getElementById('floorJumpSelect').addEventListener('change', (e) => {
-      state.floorFilter = e.target.value;
-      renderFloors();
-    });
-
-    document.getElementById('btnToggleSort').addEventListener('click', () => {
-      state.sortDesc = !state.sortDesc;
-      document.getElementById('sortLabel').textContent = state.sortDesc ? '27F→1F' : '1F→27F';
-      renderFloorJumpSelect();
-      renderFloors();
-    });
-
-    document.getElementById('btnAddTask').addEventListener('click', () => {
-      const select = document.getElementById('newTaskZone');
-      select.innerHTML = state.meta.zones.map((z) => `<option value="${z.id}">${escapeHtml(z.name)}</option>`).join('');
-      document.getElementById('newTaskName').value = "";
-      document.getElementById('newTaskStart').value = "";
-      document.getElementById('newTaskEnd').value = "";
-      openModal('addTaskModal');
-    });
-
-    document.getElementById('closeAddTaskModal').addEventListener('click', () => closeModal('addTaskModal'));
-    document.getElementById('cancelAddTaskBtn').addEventListener('click', () => closeModal('addTaskModal'));
-
-    document.getElementById('addTaskForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const zoneId = document.getElementById('newTaskZone').value;
-      const taskName = document.getElementById('newTaskName').value.trim();
-      const startVal = document.getElementById('newTaskStart').value.replace(/-/g, '/');
-      const endVal = document.getElementById('newTaskEnd').value.replace(/-/g, '/');
-
-      if (!taskName) return;
-
-      const targetZone = state.meta.zones.find((z) => z.id === zoneId);
-      if (!targetZone) return;
-
-      const newTaskId = `t_${Date.now()}`;
-      const handoverIdx = targetZone.tasks.findIndex((t) => isHandoverTask(t));
-      if (handoverIdx !== -1 && !isHandoverTask(taskName)) {
-        targetZone.tasks.splice(handoverIdx, 0, { id: newTaskId, name: taskName });
-      } else {
-        targetZone.tasks.push({ id: newTaskId, name: taskName });
+        if (handover) {
+          startLabel.textContent = "移交時程";
+          startInput.value = taskData.start || taskData.end || "";
+          endGroup.classList.add("hidden");
+          endInput.value = "";
+        } else {
+          startLabel.textContent = "預定開始日期";
+          startInput.value = taskData.start || "";
+          endGroup.classList.remove("hidden");
+          endInput.value = taskData.end || "";
+        }
+        openModal("editScheduleModal");
+      } else if (action === "open-floor-plan") {
+        const { floor } = btn.dataset;
+        await openFloorPlanModal(floor);
       }
-
-      state.meta.floors.forEach((f) => {
-        if (!state.floorsData[f]) state.floorsData[f] = { floor: f, zones: {} };
-        if (!state.floorsData[f].zones[zoneId]) state.floorsData[f].zones[zoneId] = { tasks: {}, remark: "" };
-        state.floorsData[f].zones[zoneId].tasks[newTaskId] = {
-          completed: false,
-          start: startVal,
-          end: endVal
-        };
-      });
-
-      closeModal('addTaskModal');
-      renderAll();
-      await saveFullProjectToCloud();
-      showToast(`已在「${targetZone.name}」新增工項：${taskName}`, "success");
     });
 
-    document.getElementById('closeEditScheduleModal').addEventListener('click', () => closeModal('editScheduleModal'));
-    document.getElementById('cancelEditScheduleBtn').addEventListener('click', () => closeModal('editScheduleModal'));
+    // 備註輸入防抖自動同步
+    floorsContainerEl?.addEventListener("input", (e) => {
+      const textarea = e.target.closest('textarea[data-action="remark-input"]');
+      if (!textarea) return;
+      const { floor, zone } = textarea.dataset;
+      const val = textarea.value;
+      if (!state.floorsData[floor]?.zones?.[zone]) return;
+      state.floorsData[floor].zones[zone].remark = val;
 
-    document.getElementById('editScheduleForm').addEventListener('submit', async (e) => {
+      const timerKey = `${floor}|${zone}`;
+      if (remarkTimers.has(timerKey)) clearTimeout(remarkTimers.get(timerKey));
+      remarkTimers.set(
+        timerKey,
+        setTimeout(() => {
+          remarkTimers.delete(timerKey);
+          persistRemarkField(floor, zone, val);
+        }, 500)
+      );
+    });
+
+    // 編輯單一工項時程表單送出
+    document.getElementById("editScheduleForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const floor = document.getElementById('editFloorKey').value;
-      const zone = document.getElementById('editZoneId').value;
-      const task = document.getElementById('editTaskId').value;
-      const isHandover = document.getElementById('editIsHandover').value === '1';
-      const newStart = document.getElementById('editStartInput').value.trim();
-      const newEnd = isHandover ? newStart : document.getElementById('editEndInput').value.trim();
+      const floor = document.getElementById("editFloorKey").value;
+      const zone = document.getElementById("editZoneId").value;
+      const task = document.getElementById("editTaskId").value;
+      const isHandover = document.getElementById("editIsHandover").value === "1";
+
+      const newStart = document.getElementById("editStartInput").value.trim();
+      const newEnd = isHandover ? "" : document.getElementById("editEndInput").value.trim();
 
       const taskObj = state.floorsData[floor]?.zones?.[zone]?.tasks?.[task];
       if (!taskObj) return;
@@ -1934,235 +1504,775 @@
       taskObj.start = newStart;
       taskObj.end = newEnd;
 
-      closeModal('editScheduleModal');
-      renderFloors();
+      closeModal("editScheduleModal");
+      renderZoneTabs();
+      updateSingleTaskUI(floor, zone, task);
 
-      await Promise.all([
-        syncFloorFieldToCloud(floor, `zones.${zone}.tasks.${task}.start`, newStart),
-        syncFloorFieldToCloud(floor, `zones.${zone}.tasks.${task}.end`, newEnd)
-      ]);
-      showToast(isHandover ? `已更新 ${floor} 移交時程` : `已更新 ${floor} 工項時程`, "success");
+      await persistTaskField(floor, zone, task, { start: newStart, end: newEnd });
+      showToast("時程已更新並同步", "success");
+    });
+
+    // 樓層篩選與排序切換
+    document.getElementById("floorJumpSelect")?.addEventListener("change", (e) => {
+      state.floorFilter = e.target.value;
+      renderOverallProgress();
+      renderFloors();
+    });
+
+    document.getElementById("btnToggleSort")?.addEventListener("click", () => {
+      state.sortDesc = !state.sortDesc;
+      renderFloorJumpSelect();
+      renderFloors();
+    });
+
+    // 新增工項彈窗
+    document.getElementById("btnAddTask")?.addEventListener("click", () => {
+      const sel = document.getElementById("newTaskZone");
+      sel.innerHTML = state.meta.zones
+        .map((z) => `<option value="${escapeHtml(z.id)}">${escapeHtml(z.name)}</option>`)
+        .join("");
+      document.getElementById("newTaskName").value = "";
+      document.getElementById("newTaskStart").value = "";
+      document.getElementById("newTaskEnd").value = "";
+      openModal("addTaskModal");
+    });
+
+    document.getElementById("addTaskForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const zoneId = document.getElementById("newTaskZone").value;
+      const taskName = document.getElementById("newTaskName").value.trim();
+      const rawStart = document.getElementById("newTaskStart").value.trim();
+      const rawEnd = document.getElementById("newTaskEnd").value.trim();
+      if (!taskName) return;
+
+      const startFmt = rawStart ? rawStart.replace(/-/g, "/") : "";
+      const endFmt = rawEnd ? rawEnd.replace(/-/g, "/") : "";
+
+      const zone = state.meta.zones.find((z) => z.id === zoneId);
+      if (!zone) return;
+
+      const newTaskId = `t_${Date.now()}`;
+      const handoverIdx = zone.tasks.findIndex((t) => isHandoverTask(t));
+      const newTaskDef = { id: newTaskId, name: taskName };
+      if (handoverIdx >= 0) {
+        zone.tasks.splice(handoverIdx, 0, newTaskDef);
+      } else {
+        zone.tasks.push(newTaskDef);
+      }
+
+      state.meta.floors.forEach((f) => {
+        if (!state.floorsData[f]) state.floorsData[f] = { floor: f, zones: {} };
+        if (!state.floorsData[f].zones[zoneId]) state.floorsData[f].zones[zoneId] = { tasks: {}, remark: "" };
+        state.floorsData[f].zones[zoneId].tasks[newTaskId] = {
+          completed: false,
+          start: startFmt,
+          end: endFmt
+        };
+      });
+
+      closeModal("addTaskModal");
+      renderAll();
+
+      try {
+        await persistAllToCloud();
+        showToast(`已於「${zone.name}」新增工項「${taskName}」`, "success");
+      } catch (err) {
+        console.error(err);
+        showToast("新增工項已存於本機，雲端同步失敗", "warning");
+      }
+    });
+
+    // 關閉彈窗按鈕綁定
+    ["closeAddTaskModal", "cancelAddTaskBtn"].forEach((id) =>
+      document.getElementById(id)?.addEventListener("click", () => closeModal("addTaskModal"))
+    );
+    ["closeEditScheduleModal", "cancelEditScheduleBtn"].forEach((id) =>
+      document.getElementById(id)?.addEventListener("click", () => closeModal("editScheduleModal"))
+    );
+    document.getElementById("btnHelpFormat")?.addEventListener("click", () => openModal("helpModal"));
+    ["closeHelpModal", "okHelpModal"].forEach((id) =>
+      document.getElementById(id)?.addEventListener("click", () => closeModal("helpModal"))
+    );
+    document.getElementById("closeFloorPlanModal")?.addEventListener("click", () => closeModal("floorPlanModal"));
+
+    // 點擊遮罩背景關閉彈窗
+    ["addTaskModal", "editScheduleModal", "helpModal", "floorPlanModal"].forEach((modalId) => {
+      document.getElementById(modalId)?.addEventListener("click", (e) => {
+        if (e.target.id === modalId) closeModal(modalId);
+      });
     });
 
     // =========================================================================
-    // 9. 樓層平面圖按需讀取、放大檢視、縮放、上傳與壓縮同步邏輯
+    // 5. 樓層平面圖：按需讀取、縮放檢視與圖片壓縮上傳
     // =========================================================================
+    function applyFloorPlanZoom(zoomPct) {
+      state.floorPlanZoom = Math.max(50, Math.min(300, zoomPct));
+      const img = document.getElementById("floorPlanImage");
+      const resetBtn = document.getElementById("btnZoomReset");
+      if (resetBtn) resetBtn.textContent = `${state.floorPlanZoom}%`;
+      if (img) {
+        img.style.width = `${state.floorPlanZoom}%`;
+        img.style.maxWidth = state.floorPlanZoom <= 100 ? "100%" : "none";
+        img.classList.toggle("cursor-zoom-in", state.floorPlanZoom < 150);
+        img.classList.toggle("cursor-zoom-out", state.floorPlanZoom >= 150);
+      }
+    }
+
+    function renderFloorPlanModalContent(floorName, planObj) {
+      const loadingEl = document.getElementById("floorPlanLoadingState");
+      const emptyEl = document.getElementById("floorPlanEmptyState");
+      const imgWrap = document.getElementById("floorPlanImageWrap");
+      const imgEl = document.getElementById("floorPlanImage");
+      const zoomCtrl = document.getElementById("floorPlanZoomControls");
+      const delBtn = document.getElementById("btnDeleteFloorPlan");
+      const uploadText = document.getElementById("btnUploadFloorPlanText");
+      const fileNameEl = document.getElementById("floorPlanFileName");
+
+      loadingEl.classList.add("hidden");
+      loadingEl.classList.remove("flex");
+
+      if (planObj && planObj.imageData) {
+        emptyEl.classList.add("hidden");
+        imgWrap.classList.remove("hidden");
+        zoomCtrl.classList.remove("hidden");
+        zoomCtrl.classList.add("flex");
+        delBtn.classList.remove("hidden");
+        uploadText.textContent = "更換平面圖";
+        fileNameEl.textContent = planObj.fileName || "已上傳平面圖（點擊圖片可快速放大）";
+        imgEl.src = planObj.imageData;
+        applyFloorPlanZoom(100);
+      } else {
+        emptyEl.classList.remove("hidden");
+        imgWrap.classList.add("hidden");
+        zoomCtrl.classList.add("hidden");
+        zoomCtrl.classList.remove("flex");
+        delBtn.classList.add("hidden");
+        uploadText.textContent = "上傳平面圖";
+        fileNameEl.textContent = "尚未上傳圖檔";
+        document.getElementById("floorPlanEmptyText").textContent = `尚未上傳 ${floorName} 平面圖`;
+        imgEl.src = "";
+      }
+    }
+
     async function openFloorPlanModal(floorName) {
       state.activeFloorPlanFloor = floorName;
-      state.floorPlanZoom = 100;
-      openModal('floorPlanModal');
+      document.getElementById("floorPlanModalTitle").textContent = `${floorName} 平面圖`;
 
-      // 若記憶體已有快取則直接顯示；否則僅抓取該樓層單一圖檔
+      const loadingEl = document.getElementById("floorPlanLoadingState");
+      const emptyEl = document.getElementById("floorPlanEmptyState");
+      const imgWrap = document.getElementById("floorPlanImageWrap");
+      const zoomCtrl = document.getElementById("floorPlanZoomControls");
+      const delBtn = document.getElementById("btnDeleteFloorPlan");
+
+      openModal("floorPlanModal");
+
       if (state.floorPlans[floorName]?.imageData) {
-        renderFloorPlanModalContent(floorName, false);
+        renderFloorPlanModalContent(floorName, state.floorPlans[floorName]);
         return;
       }
 
-      if (state.cloudReady && db) {
-        renderFloorPlanModalContent(floorName, true);
-        await fetchFloorPlanOnDemand(floorName);
-      }
-      if (state.activeFloorPlanFloor === floorName) {
-        renderFloorPlanModalContent(floorName, false);
-      }
+      emptyEl.classList.add("hidden");
+      imgWrap.classList.add("hidden");
+      zoomCtrl.classList.add("hidden");
+      delBtn.classList.add("hidden");
+      loadingEl.classList.remove("hidden");
+      loadingEl.classList.add("flex");
+
+      const plan = await fetchFloorPlanOnDemand(floorName);
+      if (state.activeFloorPlanFloor !== floorName) return;
+      renderFloorPlanModalContent(floorName, plan);
     }
 
-    function renderFloorPlanModalContent(floorName, isLoading = false) {
-      const plan = state.floorPlans[floorName];
-      const titleEl = document.getElementById('floorPlanModalTitle');
-      const fileNameEl = document.getElementById('floorPlanFileName');
-      const loadingState = document.getElementById('floorPlanLoadingState');
-      const emptyState = document.getElementById('floorPlanEmptyState');
-      const emptyText = document.getElementById('floorPlanEmptyText');
-      const imageWrap = document.getElementById('floorPlanImageWrap');
-      const imgEl = document.getElementById('floorPlanImage');
-      const zoomControls = document.getElementById('floorPlanZoomControls');
-      const deleteBtn = document.getElementById('btnDeleteFloorPlan');
-      const uploadBtnText = document.getElementById('btnUploadFloorPlanText');
-
-      titleEl.textContent = `${floorName} 平面圖`;
-
-      if (isLoading) {
-        fileNameEl.textContent = "正在從雲端讀取圖檔...";
-        loadingState.classList.remove('hidden');
-        loadingState.classList.add('flex');
-        emptyState.classList.add('hidden');
-        imageWrap.classList.add('hidden');
-        zoomControls.classList.add('hidden');
-        zoomControls.classList.remove('flex');
-        deleteBtn.classList.add('hidden');
-        return;
-      }
-
-      loadingState.classList.add('hidden');
-      loadingState.classList.remove('flex');
-
-      if (plan && plan.imageData) {
-        fileNameEl.textContent = plan.fileName ? `${plan.fileName} ‧ 點擊圖片或按鈕可放大檢視` : '點擊圖片或按鈕可放大檢視';
-        imgEl.src = plan.imageData;
-        emptyState.classList.add('hidden');
-        imageWrap.classList.remove('hidden');
-        zoomControls.classList.remove('hidden');
-        zoomControls.classList.add('flex');
-        deleteBtn.classList.remove('hidden');
-        uploadBtnText.textContent = "更換平面圖";
-        applyFloorPlanZoom();
-      } else {
-        fileNameEl.textContent = "尚未上傳圖檔";
-        emptyText.textContent = `尚未上傳 ${floorName} 平面圖`;
-        imgEl.src = "";
-        emptyState.classList.remove('hidden');
-        imageWrap.classList.add('hidden');
-        zoomControls.classList.add('hidden');
-        zoomControls.classList.remove('flex');
-        deleteBtn.classList.add('hidden');
-        uploadBtnText.textContent = "上傳平面圖";
-      }
-    }
-
-    function applyFloorPlanZoom() {
-      const imgEl = document.getElementById('floorPlanImage');
-      const resetBtn = document.getElementById('btnZoomReset');
-      const zoom = state.floorPlanZoom;
-      resetBtn.textContent = `${zoom}%`;
-      if (zoom <= 100) {
-        imgEl.style.width = `${zoom}%`;
-        imgEl.style.maxWidth = '100%';
-        imgEl.classList.remove('cursor-zoom-out');
-        imgEl.classList.add('cursor-zoom-in');
-      } else {
-        imgEl.style.width = `${zoom}%`;
-        imgEl.style.maxWidth = 'none';
-        imgEl.classList.remove('cursor-zoom-in');
-        imgEl.classList.add('cursor-zoom-out');
-      }
-    }
-
-    function compressFloorPlanImage(file) {
+    function compressImageFile(file, maxDim = 1800, quality = 0.82) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error("讀取圖片失敗"));
-        reader.onload = (ev) => {
+        reader.onload = () => {
           const img = new Image();
-          img.onerror = () => reject(new Error("無法解析圖片格式"));
+          img.onerror = () => reject(new Error("圖片格式無法辨識"));
           img.onload = () => {
-            const maxDim = 1800;
             let { width, height } = img;
             if (width > maxDim || height > maxDim) {
-              const ratio = Math.min(maxDim / width, maxDim / height);
-              width = Math.round(width * ratio);
-              height = Math.round(height * ratio);
+              if (width >= height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
             }
-            const canvas = document.createElement('canvas');
+            const canvas = document.createElement("canvas");
             canvas.width = width;
             canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, width, height);
             ctx.drawImage(img, 0, 0, width, height);
 
-            let quality = 0.82;
-            let dataUrl = canvas.toDataURL('image/jpeg', quality);
-            while (dataUrl.length > 850000 && quality > 0.4) {
-              quality -= 0.1;
-              dataUrl = canvas.toDataURL('image/jpeg', quality);
+            // 逐步微調品質確保檔案大小在 Firestore 單文件限制 (< 850KB) 內
+            let q = quality;
+            let dataUrl = canvas.toDataURL("image/jpeg", q);
+            while (dataUrl.length > 850 * 1024 && q > 0.4) {
+              q -= 0.1;
+              dataUrl = canvas.toDataURL("image/jpeg", q);
             }
             resolve(dataUrl);
           };
-          img.src = ev.target.result;
+          img.src = reader.result;
         };
         reader.readAsDataURL(file);
       });
     }
 
-    const floorPlanFileInput = document.getElementById('floorPlanFileInput');
-    const triggerFloorPlanUpload = () => {
-      if (!state.activeFloorPlanFloor) return;
-      floorPlanFileInput.value = "";
-      floorPlanFileInput.click();
-    };
+    const triggerPlanUpload = () => document.getElementById("floorPlanFileInput")?.click();
+    document.getElementById("btnUploadFloorPlan")?.addEventListener("click", triggerPlanUpload);
+    document.getElementById("btnEmptyUploadFloorPlan")?.addEventListener("click", triggerPlanUpload);
 
-    document.getElementById('btnUploadFloorPlan').addEventListener('click', triggerFloorPlanUpload);
-    document.getElementById('btnEmptyUploadFloorPlan').addEventListener('click', triggerFloorPlanUpload);
-
-    floorPlanFileInput.addEventListener('change', async (e) => {
+    document.getElementById("floorPlanFileInput")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
+      e.target.value = "";
       const floorName = state.activeFloorPlanFloor;
       if (!file || !floorName) return;
 
       try {
         showToast(`正在處理 ${floorName} 平面圖...`, "info");
-        const compressedDataUrl = await compressFloorPlanImage(file);
+        const imageData = await compressImageFile(file);
         const planObj = {
           floor: floorName,
-          imageData: compressedDataUrl,
           fileName: file.name,
+          imageData,
           updatedAt: Date.now()
         };
-
-        state.floorPlans[floorName] = planObj;
-        state.floorPlanZoom = 100;
-        renderFloorPlanModalContent(floorName, false);
-        updateFloorPlanButtonsInPlace();
-
-        await saveFloorPlanToCloud(floorName, planObj);
-        showToast(`已成功上傳 ${floorName} 平面圖`, "success");
+        await saveFloorPlan(floorName, planObj);
+        renderFloorPlanModalContent(floorName, planObj);
+        renderFloors();
+        showToast(`${floorName} 平面圖上傳並同步完成`, "success");
       } catch (err) {
         console.error("平面圖上傳失敗:", err);
-        showToast("平面圖處理失敗，請確認檔案為有效圖片格式", "error");
+        showToast("平面圖上傳失敗，請確認檔案為有效圖片", "error");
       }
     });
 
-    document.getElementById('btnDeleteFloorPlan').addEventListener('click', async () => {
+    document.getElementById("btnDeleteFloorPlan")?.addEventListener("click", async () => {
       const floorName = state.activeFloorPlanFloor;
       if (!floorName) return;
-      delete state.floorPlans[floorName];
-      if (state.meta.floorPlanFlags) state.meta.floorPlanFlags[floorName] = false;
-      renderFloorPlanModalContent(floorName, false);
-      updateFloorPlanButtonsInPlace();
-      await deleteFloorPlanFromCloud(floorName);
-      showToast(`已移除 ${floorName} 平面圖`, "info");
+      if (!confirm(`確定要移除 ${floorName} 的平面圖嗎？`)) return;
+      try {
+        await removeFloorPlan(floorName);
+        renderFloorPlanModalContent(floorName, null);
+        renderFloors();
+        showToast(`已移除 ${floorName} 平面圖`, "info");
+      } catch (err) {
+        console.error(err);
+        showToast("移除平面圖失敗", "error");
+      }
     });
 
-    document.getElementById('btnZoomIn').addEventListener('click', () => {
-      state.floorPlanZoom = Math.min(300, state.floorPlanZoom + 25);
-      applyFloorPlanZoom();
+    document.getElementById("btnZoomIn")?.addEventListener("click", () => applyFloorPlanZoom(state.floorPlanZoom + 25));
+    document.getElementById("btnZoomOut")?.addEventListener("click", () => applyFloorPlanZoom(state.floorPlanZoom - 25));
+    document.getElementById("btnZoomReset")?.addEventListener("click", () => applyFloorPlanZoom(100));
+    document.getElementById("floorPlanImage")?.addEventListener("click", () => {
+      applyFloorPlanZoom(state.floorPlanZoom < 150 ? 175 : 100);
     });
 
-    document.getElementById('btnZoomOut').addEventListener('click', () => {
-      state.floorPlanZoom = Math.max(50, state.floorPlanZoom - 25);
-      applyFloorPlanZoom();
-    });
+    // =========================================================================
+    // 6. Excel 智慧匯入與雙向匯出（按需載入 SheetJS）
+    // =========================================================================
+    function formatExcelDateCell(cell, isDate1904) {
+      if (!cell) return "";
 
-    document.getElementById('btnZoomReset').addEventListener('click', () => {
-      state.floorPlanZoom = 100;
-      applyFloorPlanZoom();
-    });
+      // 若是日期型態物件
+      if (cell.t === "d" && cell.v instanceof Date && !isNaN(cell.v.getTime())) {
+        const fmt = String(cell.z || "").toLowerCase();
+        const y = cell.v.getFullYear();
+        const m = cell.v.getMonth() + 1;
+        const d = cell.v.getDate();
+        if (fmt && !fmt.includes("y")) return `${m}/${d}`;
+        return `${y}/${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}`;
+      }
 
-    document.getElementById('floorPlanImage').addEventListener('click', () => {
-      state.floorPlanZoom = state.floorPlanZoom > 100 ? 100 : 180;
-      applyFloorPlanZoom();
-    });
+      // 若是數值型態但具有日期格式或合理 Excel 日期序號
+      if (cell.t === "n" && typeof cell.v === "number") {
+        const fmt = String(cell.z || "").toLowerCase();
+        const looksLikeDateFmt = /[ymd]|年|月|日/.test(fmt) && !fmt.includes("general");
+        if (looksLikeDateFmt || (cell.v >= 40000 && cell.v <= 60000)) {
+          const epoch = isDate1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
+          const dt = new Date(epoch + Math.round(cell.v) * 86400000);
+          const y = dt.getUTCFullYear();
+          const m = dt.getUTCMonth() + 1;
+          const d = dt.getUTCDate();
+          if (looksLikeDateFmt && !fmt.includes("y")) return `${m}/${d}`;
+          if (cell.w && /^\d{1,2}\/\d{1,2}$/.test(cell.w.trim())) return cell.w.trim();
+          return `${y}/${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}`;
+        }
+      }
 
-    document.getElementById('closeFloorPlanModal').addEventListener('click', () => {
-      state.activeFloorPlanFloor = null;
-      closeModal('floorPlanModal');
-    });
+      // 其餘文字或一般儲存格照實輸出
+      const raw = cell.w !== undefined && cell.w !== null ? String(cell.w) : String(cell.v ?? "");
+      return raw.trim();
+    }
 
-    document.getElementById('btnHelpFormat').addEventListener('click', () => openModal('helpModal'));
-    document.getElementById('closeHelpModal').addEventListener('click', () => closeModal('helpModal'));
-    document.getElementById('okHelpModal').addEventListener('click', () => closeModal('helpModal'));
+    function splitSingleCellRange(text) {
+      const s = String(text || "").trim();
+      if (!s) return { start: "", end: "" };
 
-    ['addTaskModal', 'editScheduleModal', 'helpModal', 'floorPlanModal'].forEach((modalId) => {
-      document.getElementById(modalId).addEventListener('click', (e) => {
-        if (e.target.id === modalId) {
-          if (modalId === 'floorPlanModal') state.activeFloorPlanFloor = null;
-          closeModal(modalId);
+      // 單一完整 ISO 日期如 2026-12-05 不要誤切
+      if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
+        return { start: s.replace(/-/g, "/"), end: "" };
+      }
+
+      // 換行分隔兩個日期或文字
+      if (s.includes("\n")) {
+        const parts = s.split(/\r?\n/).map((p) => p.trim()).filter(Boolean);
+        if (parts.length >= 2) return { start: parts[0], end: parts[1] };
+        return { start: parts[0] || "", end: "" };
+      }
+
+      // 區間符號（~、～、至、到、—、–）
+      const tildeParts = s.split(/\s*(?:~|～|至|到|—|–)\s*/);
+      if (tildeParts.length >= 2) {
+        return { start: tildeParts[0].trim(), end: tildeParts[1].trim() };
+      }
+
+      // 短橫線區間（例如 12/5-12/8 或 2026/12/5 - 2026/12/8）
+      const dashMatch = s.match(/^(\d{1,4}[\/\.]\d{1,2}(?:[\/\.]\d{1,2})?)\s*-\s*(\d{1,4}[\/\.]\d{1,2}(?:[\/\.]\d{1,2})?)$/);
+      if (dashMatch) {
+        return { start: dashMatch[1].trim(), end: dashMatch[2].trim() };
+      }
+
+      // 空白分隔的兩個日期（如 "12/5 12/8"）
+      const spaceDates = s.match(/^(\d{1,4}[\/\-\.]\d{1,2}(?:[\/\-\.]\d{1,2})?)\s+(\d{1,4}[\/\-\.]\d{1,2}(?:[\/\-\.]\d{1,2})?)$/);
+      if (spaceDates) {
+        return { start: spaceDates[1].trim(), end: spaceDates[2].trim() };
+      }
+
+      return { start: s, end: "" };
+    }
+
+    function parseCompletedValue(val) {
+      const s = String(val || "").trim().toLowerCase();
+      if (!s) return false;
+      return ["完成", "已完成", "ok", "done", "yes", "true", "1", "v", "✓", "✔", "已移交"].includes(s);
+    }
+
+    function normalizeFloorLabel(raw) {
+      const s = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+      if (!s) return "";
+      const numOnly = s.match(/^(\d{1,2})$/);
+      if (numOnly) return `${numOnly[1]}F`;
+      const fMatch = s.match(/^(\d{1,2})F$/);
+      if (fMatch) return `${fMatch[1]}F`;
+      const chMatch = s.match(/^(\d{1,2})樓$/);
+      if (chMatch) return `${chMatch[1]}F`;
+      if (/^(B\d+|R\d*F?|RF|MF)$/i.test(s)) return s;
+      return s;
+    }
+
+    function buildMergedGrid(sheet, isDate1904) {
+      const ref = sheet["!ref"];
+      if (!ref) return { rows: [], merges: [], numRows: 0, numCols: 0 };
+      const range = window.XLSX.utils.decode_range(ref);
+      const numRows = range.e.r - range.s.r + 1;
+      const numCols = range.e.c - range.s.c + 1;
+
+      const rows = Array.from({ length: numRows }, () => Array(numCols).fill(""));
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        for (let c = range.s.c; c <= range.e.c; c++) {
+          const addr = window.XLSX.utils.encode_cell({ r, c });
+          const cell = sheet[addr];
+          rows[r - range.s.r][c - range.s.c] = formatExcelDateCell(cell, isDate1904);
+        }
+      }
+
+      const merges = (sheet["!merges"] || []).map((m) => ({
+        sr: m.s.r - range.s.r,
+        er: m.e.r - range.s.r,
+        sc: m.s.c - range.s.c,
+        ec: m.e.c - range.s.c
+      }));
+
+      // 展開合併儲存格（保留起始格值，但記錄合併資訊以判斷工項跨欄寬度）
+      merges.forEach((m) => {
+        const val = rows[m.sr]?.[m.sc] ?? "";
+        for (let r = m.sr; r <= m.er; r++) {
+          for (let c = m.sc; c <= m.ec; c++) {
+            if (rows[r] && !rows[r][c]) {
+              rows[r][c] = val;
+            }
+          }
         }
       });
+
+      return { rows, merges, numRows, numCols };
+    }
+
+    async function handleExcelImport(file) {
+      try {
+        showToast("正在載入 Excel 解析器並讀取資料...", "info");
+        const XLSX = await ensureXLSXLoaded();
+        const buf = await file.arrayBuffer();
+        const workbook = XLSX.read(buf, { type: "array", cellDates: true, cellNF: true, cellText: true });
+        const isDate1904 = Boolean(workbook.Workbook?.WBProps?.date1904);
+
+        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+          showToast("Excel 檔案內沒有任何工作表", "error");
+          return;
+        }
+
+        const sheetNames = workbook.SheetNames.slice(0, 3);
+        const newZones = [];
+        const allFloorSet = new Set();
+        const parsedByZone = {};
+
+        sheetNames.forEach((sheetName, zIdx) => {
+          const zoneId = `z${zIdx}`;
+          const sheet = workbook.Sheets[sheetName];
+          const { rows, merges, numRows, numCols } = buildMergedGrid(sheet, isDate1904);
+          if (numRows === 0 || numCols === 0) {
+            newZones.push({ id: zoneId, name: sheetName, tasks: [{ id: HANDOVER_TASK_ID, name: "移交" }] });
+            parsedByZone[zoneId] = {};
+            return;
+          }
+
+          // 找出第 1 行標題列（通常是 row 0，若 row 0 全空則往下找第一列有文字的列）
+          let headerRowIdx = 0;
+          while (headerRowIdx < Math.min(5, numRows) && rows[headerRowIdx].every((v) => !v)) {
+            headerRowIdx++;
+          }
+          const headerRow = rows[headerRowIdx] || [];
+          const nextRow = rows[headerRowIdx + 1] || [];
+
+          // 檢查是否存在次標題列（如：預定開始 / 預定完成 / 開始 / 結束 / 起 / 迄 / 進場 / 退場 / 狀態 / 移交時程）
+          const subHeaderRegex = /開始|結束|完成|進場|退場|起|迄|狀態|時程|日期/;
+          const hasSubHeaderRow = nextRow.some((v) => subHeaderRegex.test(String(v || "")));
+          const dataStartRow = hasSubHeaderRow ? headerRowIdx + 2 : headerRowIdx + 1;
+
+          // 判斷樓層欄位置（預設第 0 欄）
+          let floorColIdx = 0;
+          for (let c = 0; c < Math.min(3, numCols); c++) {
+            if (/樓層|樓別|floor/i.test(headerRow[c] || "")) {
+              floorColIdx = c;
+              break;
+            }
+          }
+
+          // 解析各工項欄位群組
+          const colTaskGroups = [];
+          let remarkColIdx = -1;
+          let c = floorColIdx + 1;
+          let taskCounter = 0;
+
+          while (c < numCols) {
+            const title = String(headerRow[c] || "").trim();
+            if (!title) {
+              c++;
+              continue;
+            }
+
+            if (/^備註$|^說明$|^remark/i.test(title)) {
+              remarkColIdx = c;
+              c++;
+              continue;
+            }
+
+            // 檢查標題是否有橫向合併或連續相同標題
+            const mergeObj = merges.find((m) => m.sr <= headerRowIdx && m.er >= headerRowIdx && m.sc === c);
+            let span = mergeObj ? mergeObj.ec - mergeObj.sc + 1 : 1;
+
+            // 若沒有合併，但右邊相鄰欄位標題完全相同，也視為同一工項群組
+            if (span === 1) {
+              while (c + span < numCols && String(headerRow[c + span] || "").trim() === title) {
+                span++;
+              }
+            }
+
+            // 若仍為 1 欄，但存在次標題列且右方標題為空、次標題有「完成/結束/迄/退場/狀態」字樣，視為未合併雙欄或三欄
+            if (span === 1 && hasSubHeaderRow) {
+              while (
+                c + span < numCols &&
+                !String(headerRow[c + span] || "").trim() &&
+                subHeaderRegex.test(String(nextRow[c + span] || ""))
+              ) {
+                span++;
+              }
+            }
+
+            let startCol = c;
+            let endCol = -1;
+            let statusCol = -1;
+
+            if (hasSubHeaderRow && span >= 2) {
+              for (let k = 0; k < span; k++) {
+                const sub = String(nextRow[c + k] || "").trim();
+                if (/狀態|完成狀態/.test(sub)) {
+                  statusCol = c + k;
+                } else if (/完成|結束|迄|退場/.test(sub)) {
+                  endCol = c + k;
+                } else if (/開始|起|進場|時程/.test(sub)) {
+                  startCol = c + k;
+                }
+              }
+              if (endCol === -1 && statusCol === -1 && span >= 2) {
+                endCol = c + 1;
+              }
+              if (span >= 3 && statusCol === -1) {
+                statusCol = c + 2;
+              }
+            } else if (span >= 2) {
+              startCol = c;
+              endCol = c + 1;
+              if (span >= 3) statusCol = c + 2;
+            }
+
+            const handover = isHandoverTask(title);
+            const taskId = handover ? HANDOVER_TASK_ID : `t${taskCounter++}`;
+            colTaskGroups.push({
+              id: taskId,
+              name: title,
+              isHandover: handover,
+              startCol,
+              endCol,
+              statusCol
+            });
+
+            c += span;
+          }
+
+          // 若分頁中沒有移交欄位，自動補上最後一項「移交」
+          const hasHandoverCol = colTaskGroups.some((g) => g.isHandover);
+          const zoneTasks = colTaskGroups.map((g) => ({ id: g.id, name: g.name }));
+          if (!hasHandoverCol) {
+            zoneTasks.push({ id: HANDOVER_TASK_ID, name: "移交" });
+          }
+
+          newZones.push({
+            id: zoneId,
+            name: sheetName,
+            tasks: zoneTasks
+          });
+
+          // 解析每一列樓層資料（支援同樓層縱向雙列：上列開始、下列完成）
+          const zoneFloorMap = {};
+          let lastFloorKey = "";
+
+          for (let r = dataStartRow; r < numRows; r++) {
+            const row = rows[r];
+            if (!row || row.every((v) => !v)) continue;
+
+            const rawFloor = String(row[floorColIdx] || "").trim();
+            let floorKey = normalizeFloorLabel(rawFloor);
+
+            // 檢查是否是同樓層的第二列（縱向雙列格式，例如樓層欄空白或與上一列相同）
+            let isSecondRowOfSameFloor = false;
+            if (!floorKey && lastFloorKey) {
+              floorKey = lastFloorKey;
+              isSecondRowOfSameFloor = true;
+            } else if (floorKey && floorKey === lastFloorKey && zoneFloorMap[floorKey]) {
+              isSecondRowOfSameFloor = true;
+            }
+
+            if (!floorKey) continue;
+            // 跳過總計／小計列
+            if (/總計|小計|合計|備註/.test(floorKey)) continue;
+
+            lastFloorKey = floorKey;
+            allFloorSet.add(floorKey);
+
+            if (!zoneFloorMap[floorKey]) {
+              const initTasks = {};
+              zoneTasks.forEach((t) => {
+                initTasks[t.id] = { completed: false, start: "", end: "" };
+              });
+              zoneFloorMap[floorKey] = { tasks: initTasks, remark: "" };
+            }
+
+            const floorRec = zoneFloorMap[floorKey];
+
+            colTaskGroups.forEach((g) => {
+              const rec = floorRec.tasks[g.id];
+              const vStart = String(row[g.startCol] || "").trim();
+              const vEnd = g.endCol >= 0 ? String(row[g.endCol] || "").trim() : "";
+              const vStatus = g.statusCol >= 0 ? String(row[g.statusCol] || "").trim() : "";
+
+              if (isSecondRowOfSameFloor) {
+                // 縱向第二列視為該樓層工項的預定完成日期
+                if (vStart && !rec.end && !g.isHandover) {
+                  rec.end = vStart;
+                }
+                if (vStatus && parseCompletedValue(vStatus)) {
+                  rec.completed = true;
+                }
+              } else {
+                if (g.isHandover) {
+                  rec.start = vStart || vEnd;
+                  rec.end = "";
+                } else if (g.endCol >= 0) {
+                  rec.start = vStart;
+                  rec.end = vEnd;
+                } else {
+                  const split = splitSingleCellRange(vStart);
+                  rec.start = split.start;
+                  rec.end = split.end;
+                }
+
+                if (g.statusCol >= 0) {
+                  rec.completed = parseCompletedValue(vStatus);
+                } else {
+                  // 若原本系統已有同樓層同區同工項完成紀錄，嘗試保留完成勾選狀態
+                  const prevZone = state.meta.zones[zIdx];
+                  const prevTask = prevZone?.tasks.find((pt) => pt.name === g.name);
+                  if (prevZone && prevTask) {
+                    const prevDone = state.floorsData[floorKey]?.zones?.[prevZone.id]?.tasks?.[prevTask.id]?.completed;
+                    if (prevDone) rec.completed = true;
+                  }
+                }
+              }
+            });
+
+            if (remarkColIdx >= 0) {
+              const remarkVal = String(row[remarkColIdx] || "").trim();
+              if (remarkVal) {
+                floorRec.remark = floorRec.remark && isSecondRowOfSameFloor && floorRec.remark !== remarkVal
+                  ? `${floorRec.remark}\n${remarkVal}`
+                  : remarkVal;
+              }
+            }
+          }
+
+          parsedByZone[zoneId] = zoneFloorMap;
+        });
+
+        // 整理樓層清單（若 Excel 內有樓層就依樓層由低到高排序，否則沿用 1F–27F）
+        const floorRank = (f) => {
+          const b = f.match(/^B(\d+)$/i);
+          if (b) return -parseInt(b[1], 10);
+          const n = f.match(/^(\d+)F$/i);
+          if (n) return parseInt(n[1], 10);
+          if (/^R/i.test(f)) return 999;
+          return 500;
+        };
+
+        const finalFloors = allFloorSet.size > 0
+          ? Array.from(allFloorSet).sort((a, b) => floorRank(a) - floorRank(b))
+          : [...DEFAULT_FLOORS];
+
+        const newFloorsData = {};
+        finalFloors.forEach((f) => {
+          const zonesObj = {};
+          newZones.forEach((z) => {
+            const existing = parsedByZone[z.id]?.[f];
+            if (existing) {
+              zonesObj[z.id] = existing;
+            } else {
+              const emptyTasks = {};
+              z.tasks.forEach((t) => {
+                emptyTasks[t.id] = { completed: false, start: "", end: "" };
+              });
+              zonesObj[z.id] = { tasks: emptyTasks, remark: "" };
+            }
+          });
+          newFloorsData[f] = { floor: f, zones: zonesObj };
+        });
+
+        state.meta = {
+          floors: finalFloors,
+          zones: newZones,
+          floorPlanFlags: state.meta.floorPlanFlags || {},
+          updatedAt: Date.now()
+        };
+        state.floorsData = newFloorsData;
+        state.activeZoneFilter = "ALL";
+        state.floorFilter = "ALL";
+
+        renderAll();
+        await persistAllToCloud();
+        showToast(`匯入成功！共載入 ${newZones.length} 個區域、${finalFloors.length} 個樓層`, "success");
+      } catch (err) {
+        console.error("Excel 匯入失敗:", err);
+        showToast(`匯入失敗：${err.message || "請確認檔案格式"}`, "error");
+      }
+    }
+
+    async function handleExcelExport() {
+      try {
+        showToast("正在產生 Excel 檔案...", "info");
+        const XLSX = await ensureXLSXLoaded();
+        const wb = XLSX.utils.book_new();
+
+        state.meta.zones.forEach((z) => {
+          const row1 = ["樓層"];
+          const row2 = [""];
+          const merges = [{ s: { r: 0, c: 0 }, e: { r: 1, c: 0 } }];
+
+          let colPtr = 1;
+          z.tasks.forEach((t) => {
+            const handover = isHandoverTask(t);
+            if (handover) {
+              row1.push(t.name, "");
+              row2.push("移交時程", "完成狀態");
+              merges.push({ s: { r: 0, c: colPtr }, e: { r: 0, c: colPtr + 1 } });
+              colPtr += 2;
+            } else {
+              row1.push(t.name, "", "");
+              row2.push("預定開始", "預定完成", "完成狀態");
+              merges.push({ s: { r: 0, c: colPtr }, e: { r: 0, c: colPtr + 2 } });
+              colPtr += 3;
+            }
+          });
+
+          row1.push("備註");
+          row2.push("");
+          merges.push({ s: { r: 0, c: colPtr }, e: { r: 1, c: colPtr } });
+
+          const sheetRows = [row1, row2];
+          state.meta.floors.forEach((f) => {
+            const zData = state.floorsData[f]?.zones?.[z.id] || { tasks: {}, remark: "" };
+            const line = [f];
+            z.tasks.forEach((t) => {
+              const tData = zData.tasks?.[t.id] || { completed: false, start: "", end: "" };
+              const statusTxt = tData.completed ? "完成" : "未完成";
+              if (isHandoverTask(t)) {
+                line.push(tData.start || tData.end || "", statusTxt);
+              } else {
+                line.push(tData.start || "", tData.end || "", statusTxt);
+              }
+            });
+            line.push(zData.remark || "");
+            sheetRows.push(line);
+          });
+
+          const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+          ws["!merges"] = merges;
+          ws["!cols"] = row1.map((_, idx) => ({ wch: idx === 0 ? 8 : idx === colPtr ? 24 : 12 }));
+
+          const safeSheetName = z.name.replace(/[\\\/\?\*\[\]:]/g, "_").slice(0, 31) || "區域";
+          XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+        });
+
+        const todayStr = formatYMD(new Date()).replace(/\//g, "");
+        XLSX.writeFile(wb, `裝修進度管制表_${todayStr}.xlsx`);
+        showToast("Excel 匯出完成！", "success");
+      } catch (err) {
+        console.error("Excel 匯出失敗:", err);
+        showToast(`匯出失敗：${err.message || "未知錯誤"}`, "error");
+      }
+    }
+
+    document.getElementById("btnImportExcel")?.addEventListener("click", () => {
+      document.getElementById("excelFileInput")?.click();
     });
 
-    // 啟動系統
+    document.getElementById("excelFileInput")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (file) await handleExcelImport(file);
+    });
+
+    document.getElementById("btnExportExcel")?.addEventListener("click", handleExcelExport);
+
+    // =========================================================================
+    // 7. 啟動應用程式
+    // =========================================================================
     initCloudSync();
   </script>
 </body>
