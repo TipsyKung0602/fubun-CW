@@ -111,22 +111,22 @@
             </div>
         </div>
 
-        <!-- 分頁切換列：吊裝進度回報 vs 共用塗鴉白板 vs 帷幕平面圖 -->
+        <!-- 分頁切換列：吊裝進度回報 vs 帷幕平面圖 vs 共用塗鴉白板 -->
         <div class="bg-slate-800 border-t border-slate-700/80">
             <div class="max-w-5xl mx-auto px-4 flex flex-wrap gap-2 py-2">
                 <button type="button" id="tabBtnProgress" onclick="switchMainTab('progress')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2">
                     <i class="fa-solid fa-clipboard-check"></i>
                     <span>吊裝進度回報</span>
                 </button>
-                <button type="button" id="tabBtnWhiteboard" onclick="switchMainTab('whiteboard')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2">
-                    <i class="fa-solid fa-pen-nib"></i>
-                    <span>共用塗鴉白板</span>
-                    <span id="wbStrokeBadge" class="ml-1.5 text-[10px] bg-slate-900/70 text-amber-300 px-1.5 py-0.5 rounded-full">0 筆</span>
-                </button>
                 <button type="button" id="tabBtnFloorplan" onclick="switchMainTab('floorplan')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2">
                     <i class="fa-solid fa-map-location-dot"></i>
                     <span>帷幕平面圖</span>
                     <span id="fpFloorBadge" class="ml-1.5 text-[10px] bg-slate-900/70 text-emerald-300 px-1.5 py-0.5 rounded-full">1F</span>
+                </button>
+                <button type="button" id="tabBtnWhiteboard" onclick="switchMainTab('whiteboard')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-pen-nib"></i>
+                    <span>共用塗鴉白板</span>
+                    <span id="wbStrokeBadge" class="ml-1.5 text-[10px] bg-slate-900/70 text-amber-300 px-1.5 py-0.5 rounded-full">0 筆</span>
                 </button>
             </div>
         </div>
@@ -476,6 +476,15 @@
                         <i class="fa-solid fa-download"></i>
                         <span>匯出標記圖</span>
                     </button>
+                    <button type="button" onclick="exportAllFloorplansBackup()" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-xl border border-indigo-200 transition flex items-center space-x-1" title="將所有樓層的平面底圖與塗鴉打包備份，換裝置或更新時可 100% 繼承">
+                        <i class="fa-solid fa-box-archive"></i>
+                        <span>備份全層圖資</span>
+                    </button>
+                    <button type="button" onclick="triggerImportAllFloorplans()" class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-xl border border-amber-200 transition flex items-center space-x-1" title="還原先前備份的全樓層平面圖與塗鴉">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <span>還原圖資</span>
+                    </button>
+                    <input type="file" id="fpAllBackupUploadInput" accept=".json" class="hidden" onchange="handleImportAllFloorplans(event)">
                     <button type="button" onclick="toggleConfirmClearFp()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-xl border border-rose-200 transition flex items-center space-x-1">
                         <i class="fa-solid fa-trash-can"></i>
                         <span>清除</span>
@@ -1135,11 +1144,15 @@
 
         // =========================================================================
         // 【帷幕平面圖分頁核心邏輯 (1~27F, R1~R3F 底圖匯入、線型工具與透明度塗鴉)】
+        // 採用 IndexedDB 永久大容量儲存 + 雲端固定路徑雙重備援，確保程式版本更新無需重新匯入
         // =========================================================================
         const FP_LOCAL_STORAGE_PREFIX = 'unit_tracker_floorplan_v1_';
-        let fpDataByFloor = {}; // { '1F': { imageDataUrl: string|null, strokes: Array } }
+        const FP_IDB_NAME = 'UnitTrackerFloorplanPermanentDB';
+        const FP_IDB_STORE = 'floorplan_sheets';
+        let fpDataByFloor = {}; // { '1F': { imageDataUrl: string|null, strokes: Array, updatedAt: number } }
         let fpLoadedImageCache = {}; // { '1F': HTMLImageElement }
         let fpCloudUnsubscribe = null;
+        let fpDbInstance = null;
 
         let fpState = {
             currentFloor: '1F',
@@ -1154,33 +1167,126 @@
             currentPoints: []
         };
 
-        function getFpFloorRecord(floor) {
-            if (!fpDataByFloor[floor]) {
+        // 開啟永久 IndexedDB 資料庫 (不會因程式版本更新而清除，且可儲存數百 MB 高清平面圖)
+        function openFloorplanIDB() {
+            return new Promise((resolve) => {
+                if (fpDbInstance) {
+                    resolve(fpDbInstance);
+                    return;
+                }
+                if (!window.indexedDB) {
+                    resolve(null);
+                    return;
+                }
+                try {
+                    const req = indexedDB.open(FP_IDB_NAME, 1);
+                    req.onupgradeneeded = (e) => {
+                        const idb = e.target.result;
+                        if (!idb.objectStoreNames.contains(FP_IDB_STORE)) {
+                            idb.createObjectStore(FP_IDB_STORE, { keyPath: 'floor' });
+                        }
+                    };
+                    req.onsuccess = (e) => {
+                        fpDbInstance = e.target.result;
+                        resolve(fpDbInstance);
+                    };
+                    req.onerror = () => resolve(null);
+                } catch (_) {
+                    resolve(null);
+                }
+            });
+        }
+
+        // 啟動時預先從 IndexedDB 載入所有樓層已匯入的平面圖與標記 (並自動遷移舊版 localStorage 圖資)
+        async function initFloorplanPermanentStorage() {
+            const idb = await openFloorplanIDB();
+            if (idb) {
+                await new Promise((resolve) => {
+                    try {
+                        const tx = idb.transaction(FP_IDB_STORE, 'readonly');
+                        const store = tx.objectStore(FP_IDB_STORE);
+                        const getAllReq = store.getAll();
+                        getAllReq.onsuccess = () => {
+                            const items = getAllReq.result || [];
+                            items.forEach(item => {
+                                if (item && item.floor) {
+                                    fpDataByFloor[item.floor] = {
+                                        imageDataUrl: item.imageDataUrl || null,
+                                        strokes: Array.isArray(item.strokes) ? item.strokes : [],
+                                        updatedAt: item.updatedAt || 0
+                                    };
+                                }
+                            });
+                            resolve();
+                        };
+                        getAllReq.onerror = () => resolve();
+                    } catch (_) {
+                        resolve();
+                    }
+                });
+            }
+
+            // 自動向下相容遷移舊版 localStorage 中的平面圖資料至永久 IndexedDB
+            for (const floor of FLOORS) {
                 try {
                     const raw = localStorage.getItem(FP_LOCAL_STORAGE_PREFIX + floor);
                     if (raw) {
                         const parsed = JSON.parse(raw);
-                        fpDataByFloor[floor] = {
-                            imageDataUrl: parsed.imageDataUrl || null,
-                            strokes: Array.isArray(parsed.strokes) ? parsed.strokes : []
-                        };
-                    } else {
-                        fpDataByFloor[floor] = { imageDataUrl: null, strokes: [] };
+                        if (parsed && (parsed.imageDataUrl || (parsed.strokes && parsed.strokes.length > 0))) {
+                            if (!fpDataByFloor[floor] || (!fpDataByFloor[floor].imageDataUrl && parsed.imageDataUrl)) {
+                                fpDataByFloor[floor] = {
+                                    imageDataUrl: parsed.imageDataUrl || null,
+                                    strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
+                                    updatedAt: parsed.updatedAt || Date.now()
+                                };
+                                await saveFpFloorLocal(floor);
+                            }
+                        }
+                        // 遷移完成後釋放 localStorage 空間，避免影響主進度儲存
+                        localStorage.removeItem(FP_LOCAL_STORAGE_PREFIX + floor);
                     }
-                } catch (e) {
-                    fpDataByFloor[floor] = { imageDataUrl: null, strokes: [] };
-                }
+                } catch (_) {}
+            }
+
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+        }
+
+        function getFpFloorRecord(floor) {
+            if (!fpDataByFloor[floor]) {
+                fpDataByFloor[floor] = { imageDataUrl: null, strokes: [], updatedAt: 0 };
             }
             return fpDataByFloor[floor];
         }
 
-        function saveFpFloorLocal(floor) {
+        async function saveFpFloorLocal(floor) {
+            const record = getFpFloorRecord(floor);
+            record.updatedAt = Date.now();
+            const idb = await openFloorplanIDB();
+            if (idb) {
+                try {
+                    await new Promise((resolve, reject) => {
+                        const tx = idb.transaction(FP_IDB_STORE, 'readwrite');
+                        const store = tx.objectStore(FP_IDB_STORE);
+                        const req = store.put({
+                            floor: floor,
+                            imageDataUrl: record.imageDataUrl || null,
+                            strokes: record.strokes || [],
+                            updatedAt: record.updatedAt
+                        });
+                        req.onsuccess = () => resolve();
+                        req.onerror = () => reject(req.error);
+                    });
+                    return;
+                } catch (e) {
+                    console.warn('寫入 IndexedDB 平面圖失敗，改用備援儲存:', e);
+                }
+            }
             try {
-                const record = getFpFloorRecord(floor);
                 localStorage.setItem(FP_LOCAL_STORAGE_PREFIX + floor, JSON.stringify(record));
             } catch (e) {
-                console.warn('儲存本機平面圖資料失敗 (可能超出容量):', e);
-                showToast('本機儲存空間不足，建議匯出圖檔保存', true);
+                console.warn('儲存本機平面圖資料失敗:', e);
+                showToast('本機空間不足，請確認已開啟雲端同步或匯出備份', true);
             }
         }
 
@@ -1196,6 +1302,48 @@
                 });
             } catch (err) {
                 console.error('同步平面圖至雲端失敗:', err);
+                showToast('平面圖已永久儲存於本機，但雲端同步失敗（請檢查網路或檔案大小）', true);
+            }
+        }
+
+        // 啟動時主動從雲端載入所有已匯入平面圖的樓層清單，確保更換裝置或更新程式後無需重新匯入
+        async function loadAllFloorplansFromCloud() {
+            if (isOfflineMode || !currentUser || !db) return;
+            try {
+                const fpCol = collection(db, 'artifacts', appId, 'public', 'data', 'floorplan_sheets');
+                const snap = await getDocs(fpCol);
+                let hasChanges = false;
+                for (const docSnap of snap.docs) {
+                    const data = docSnap.data();
+                    const floor = data.floor || docSnap.id;
+                    if (!FLOORS.includes(floor)) continue;
+
+                    const localRec = getFpFloorRecord(floor);
+                    const cloudUpdated = data.updatedAt || 0;
+                    // 若雲端較新，或本機尚無該層底圖而雲端有底圖，則自動同步下來永久保存
+                    if (cloudUpdated >= (localRec.updatedAt || 0) || (!localRec.imageDataUrl && data.imageDataUrl)) {
+                        if (localRec.imageDataUrl !== (data.imageDataUrl || null)) {
+                            delete fpLoadedImageCache[floor];
+                        }
+                        fpDataByFloor[floor] = {
+                            imageDataUrl: data.imageDataUrl || null,
+                            strokes: Array.isArray(data.strokes) ? data.strokes : [],
+                            updatedAt: cloudUpdated || Date.now()
+                        };
+                        await saveFpFloorLocal(floor);
+                        hasChanges = true;
+                    }
+                }
+                if (hasChanges) {
+                    renderFpFloorButtons();
+                    updateFpHeaderUI();
+                    const panelFloorplan = document.getElementById('tabPanelFloorplan');
+                    if (panelFloorplan && !panelFloorplan.classList.contains('hidden')) {
+                        resizeFloorplanCanvas();
+                    }
+                }
+            } catch (err) {
+                console.warn('載入雲端全樓層平面圖失敗:', err);
             }
         }
 
@@ -1206,18 +1354,19 @@
             }
             if (isOfflineMode || !currentUser || !db) return;
 
-            fpCloudUnsubscribe = onSnapshot(getFloorplanDocRef(floor), (docSnap) => {
+            fpCloudUnsubscribe = onSnapshot(getFloorplanDocRef(floor), async (docSnap) => {
                 if (docSnap.exists()) {
                     const data = docSnap.data();
                     const prevImg = fpDataByFloor[floor]?.imageDataUrl;
                     fpDataByFloor[floor] = {
                         imageDataUrl: data.imageDataUrl || null,
-                        strokes: Array.isArray(data.strokes) ? data.strokes : []
+                        strokes: Array.isArray(data.strokes) ? data.strokes : [],
+                        updatedAt: data.updatedAt || Date.now()
                     };
                     if (prevImg !== fpDataByFloor[floor].imageDataUrl) {
                         delete fpLoadedImageCache[floor];
                     }
-                    saveFpFloorLocal(floor);
+                    await saveFpFloorLocal(floor);
                     if (fpState.currentFloor === floor) {
                         updateFpHeaderUI();
                         redrawFloorplan();
@@ -1313,39 +1462,52 @@
             reader.onload = (e) => {
                 const img = new Image();
                 img.onload = async () => {
-                    // 適度壓縮尺寸以兼顧清晰度與跨裝置同步/本機儲存上限 (最大邊長 1600px)
-                    const maxDim = 1600;
-                    let targetW = img.width;
-                    let targetH = img.height;
-                    if (targetW > maxDim || targetH > maxDim) {
-                        if (targetW >= targetH) {
-                            targetH = Math.round((targetH * maxDim) / targetW);
-                            targetW = maxDim;
-                        } else {
-                            targetW = Math.round((targetW * maxDim) / targetH);
-                            targetH = maxDim;
+                    // 智慧自適應壓縮：兼顧平面圖線條清晰度，並確保單張圖檔小於 450KB (符合 Firestore 1MB 單文件上限與多裝置秒速同步)
+                    let maxDim = 1400;
+                    let quality = 0.78;
+                    let compressedDataUrl = '';
+
+                    for (let attempt = 0; attempt < 5; attempt++) {
+                        let targetW = img.width;
+                        let targetH = img.height;
+                        if (targetW > maxDim || targetH > maxDim) {
+                            if (targetW >= targetH) {
+                                targetH = Math.round((targetH * maxDim) / targetW);
+                                targetW = maxDim;
+                            } else {
+                                targetW = Math.round((targetW * maxDim) / targetH);
+                                targetH = maxDim;
+                            }
                         }
+
+                        const offCanvas = document.createElement('canvas');
+                        offCanvas.width = targetW;
+                        offCanvas.height = targetH;
+                        const offCtx = offCanvas.getContext('2d');
+                        offCtx.fillStyle = '#ffffff';
+                        offCtx.fillRect(0, 0, targetW, targetH);
+                        offCtx.drawImage(img, 0, 0, targetW, targetH);
+
+                        compressedDataUrl = offCanvas.toDataURL('image/jpeg', quality);
+                        // 約 480,000 字元 ≈ 360KB 實際二進位大小，保留充足空間給後續塗鴉座標
+                        if (compressedDataUrl.length <= 480000) {
+                            break;
+                        }
+                        maxDim = Math.round(maxDim * 0.8);
+                        quality = Math.max(0.45, quality - 0.1);
                     }
 
-                    const offCanvas = document.createElement('canvas');
-                    offCanvas.width = targetW;
-                    offCanvas.height = targetH;
-                    const offCtx = offCanvas.getContext('2d');
-                    offCtx.fillStyle = '#ffffff';
-                    offCtx.fillRect(0, 0, targetW, targetH);
-                    offCtx.drawImage(img, 0, 0, targetW, targetH);
-
-                    const compressedDataUrl = offCanvas.toDataURL('image/jpeg', 0.82);
                     const floor = fpState.currentFloor;
                     const rec = getFpFloorRecord(floor);
                     rec.imageDataUrl = compressedDataUrl;
                     delete fpLoadedImageCache[floor];
 
-                    saveFpFloorLocal(floor);
+                    await saveFpFloorLocal(floor);
                     renderFpFloorButtons();
                     updateFpHeaderUI();
                     resizeFloorplanCanvas();
-                    showToast(`已成功匯入 ${floor} 帷幕平面圖！`);
+                    const sizeKB = Math.round((compressedDataUrl.length * 0.75) / 1024);
+                    showToast(`已成功匯入並保存 ${floor} 平面圖 (${sizeKB} KB)！`);
                     await syncFpFloorToCloud(floor);
                 };
                 img.src = e.target.result;
@@ -1353,6 +1515,123 @@
             reader.readAsDataURL(file);
         }
 
+        // 一鍵備份所有樓層已匯入的平面底圖與塗鴉標記
+        function exportAllFloorplansBackup() {
+            try {
+                const activeSheets = {};
+                let count = 0;
+                FLOORS.forEach(floor => {
+                    const rec = getFpFloorRecord(floor);
+                    if (rec.imageDataUrl || (rec.strokes && rec.strokes.length > 0)) {
+                        activeSheets[floor] = rec;
+                        count++;
+                    }
+                });
+                if (count === 0) {
+                    showToast('目前尚未匯入任何樓層平面圖或標記', true);
+                    return;
+                }
+                const payload = {
+                    type: 'unit-tracker-floorplans-backup',
+                    exportedAt: new Date().toISOString(),
+                    sheets: activeSheets
+                };
+                const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateTag = getTodayDateStr().replace(/-/g, '');
+                a.href = url;
+                a.download = `全樓層帷幕平面圖備份_${dateTag}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast(`已打包備份共 ${count} 個樓層的平面圖與塗鴉！`);
+            } catch (err) {
+                console.error('匯出全樓層平面圖備份失敗:', err);
+                showToast('匯出圖資備份失敗', true);
+            }
+        }
+
+        function triggerImportAllFloorplans() {
+            const input = document.getElementById('fpAllBackupUploadInput');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function handleImportAllFloorplans(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || typeof parsed.sheets !== 'object') {
+                        showToast('平面圖備份檔格式不正確', true);
+                        return;
+                    }
+                    let importedCount = 0;
+                    for (const [floor, sheetData] of Object.entries(parsed.sheets)) {
+                        if (!FLOORS.includes(floor) || !sheetData) continue;
+                        fpDataByFloor[floor] = {
+                            imageDataUrl: sheetData.imageDataUrl || null,
+                            strokes: Array.isArray(sheetData.strokes) ? sheetData.strokes : [],
+                            updatedAt: Date.now()
+                        };
+                        delete fpLoadedImageCache[floor];
+                        await saveFpFloorLocal(floor);
+                        await syncFpFloorToCloud(floor);
+                        importedCount++;
+                    }
+                    renderFpFloorButtons();
+                    updateFpHeaderUI();
+                    resizeFloorplanCanvas();
+                    showToast(`已成功還原並永久保存 ${importedCount} 個樓層的平面圖！`);
+                } catch (err) {
+                    console.error('還原平面圖備份失敗:', err);
+                    showToast('讀取平面圖備份檔失敗', true);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // 日期計算工具函式
+        function getTodayDateStr() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset() * 60000;
+            return new Date(now.getTime() - offset).toISOString().split('T')[0];
+        }
+
+        function shiftDateStr(dateStr, deltaDays) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d + deltaDays);
+            return formatDate(dt);
+        }
+
+        function getWeekRange(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const target = new Date(y, m - 1, d);
+            const dayOfWeek = target.getDay(); // 0 = 週日, 6 = 週六
+
+            const sunday = new Date(target);
+            sunday.setDate(target.getDate() - dayOfWeek);
+
+            const saturday = new Date(sunday);
+            saturday.setDate(sunday.getDate() + 6);
+
+            const startStr = formatDate(sunday);
+            const endStr = formatDate(saturday);
+            const display = `${sunday.getMonth() + 1}/${sunday.getDate()}(日) ~ ${saturday.getMonth() + 1}/${saturday.getDate()}(六)`;
+
+            return { startStr, endStr, display };
+        }
+
+        // =========================================================================
+        // 【帷幕平面圖塗鴉繪製與線型工具完整實作】
+        // =========================================================================
         function setFpLineStyle(style) {
             fpState.lineStyle = style;
             fpState.isEraser = false;
@@ -1372,45 +1651,51 @@
         }
 
         function toggleFpEraser() {
-            fpState.isEraser = true;
-            document.querySelectorAll('.fp-style-btn').forEach(btn => {
-                btn.className = 'fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
-            });
+            fpState.isEraser = !fpState.isEraser;
             const eraserBtn = document.getElementById('fpEraserBtn');
             if (eraserBtn) {
-                eraserBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 shadow-sm transition flex items-center space-x-1';
+                eraserBtn.className = fpState.isEraser
+                    ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white border border-rose-600 shadow-sm transition flex items-center space-x-1'
+                    : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+            }
+            if (!fpState.isEraser) {
+                setFpLineStyle(fpState.lineStyle);
             }
         }
 
         function hexToRgba(hex, alpha) {
-            const clean = hex.replace('#', '');
-            const r = parseInt(clean.substring(0, 2), 16) || 0;
-            const g = parseInt(clean.substring(2, 4), 16) || 0;
-            const b = parseInt(clean.substring(4, 6), 16) || 0;
+            let clean = (hex || '#dc2626').replace('#', '');
+            if (clean.length === 3) {
+                clean = clean.split('').map(c => c + c).join('');
+            }
+            const num = parseInt(clean, 16);
+            const r = (num >> 16) & 255;
+            const g = (num >> 8) & 255;
+            const b = num & 255;
             return `rgba(${r}, ${g}, ${b}, ${alpha})`;
         }
 
         function updateFpAlphaPreview() {
+            const preview = document.getElementById('fpColorAlphaPreview');
             const badge = document.getElementById('fpOpacityValueBadge');
-            const previewDot = document.getElementById('fpColorAlphaPreview');
             const pct = Math.round(fpState.opacity * 100);
             if (badge) badge.textContent = `${pct}%`;
-            if (previewDot) {
-                previewDot.style.backgroundColor = hexToRgba(fpState.color, fpState.opacity);
+            if (preview) {
+                preview.style.backgroundColor = hexToRgba(fpState.color, fpState.opacity);
             }
         }
 
         function setFpColor(color) {
             fpState.color = color;
             if (fpState.isEraser) {
+                fpState.isEraser = false;
                 setFpLineStyle(fpState.lineStyle);
             }
             const picker = document.getElementById('fpCustomColorPicker');
-            if (picker && /^#[0-9A-Fa-f]{6}$/.test(color)) {
-                picker.value = color;
-            }
+            if (picker) picker.value = color;
+
             document.querySelectorAll('.fp-color-btn').forEach(btn => {
-                if (btn.dataset.fpColor?.toLowerCase() === color.toLowerCase()) {
+                if (btn.dataset.fpColor.toLowerCase() === color.toLowerCase()) {
                     btn.classList.add('ring-2', 'ring-offset-2', 'ring-blue-500');
                 } else {
                     btn.classList.remove('ring-2', 'ring-offset-2', 'ring-blue-500');
@@ -1420,7 +1705,7 @@
         }
 
         function setFpOpacity(val) {
-            const num = Math.min(100, Math.max(10, Number(val) || 100));
+            const num = Math.min(100, Math.max(10, Number(val) || 85));
             fpState.opacity = Number((num / 100).toFixed(2));
             updateFpAlphaPreview();
         }
@@ -1445,36 +1730,13 @@
                     : 'ml-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
                 btn.innerHTML = `<i class="fa-solid fa-pen-fancy ${fpState.penOnly ? 'text-amber-300' : 'text-blue-600'}"></i><span>僅限筆：${fpState.penOnly ? '開' : '關'}</span>`;
             }
-            showToast(fpState.penOnly ? '已開啟「僅限觸控筆」，手掌靠在螢幕不會誤觸' : '已關閉僅限觸控筆');
+            showToast(fpState.penOnly ? '已開啟平面圖「僅限觸控筆」模式' : '已關閉平面圖僅限觸控筆模式');
         }
 
         function resizeFloorplanCanvas() {
             const canvas = document.getElementById('floorplanCanvas');
             const container = document.getElementById('floorplanContainer');
             if (!canvas || !container) return;
-
-            const floor = fpState.currentFloor;
-            const rec = getFpFloorRecord(floor);
-
-            // 若有匯入平面圖，依圖片原始長寬比自動調整容器高度，避免平面圖變形
-            if (rec.imageDataUrl) {
-                const cachedImg = fpLoadedImageCache[floor];
-                if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
-                    container.style.aspectRatio = `${cachedImg.naturalWidth} / ${cachedImg.naturalHeight}`;
-                } else {
-                    const img = new Image();
-                    img.onload = () => {
-                        fpLoadedImageCache[floor] = img;
-                        if (fpState.currentFloor === floor) {
-                            container.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
-                            resizeFloorplanCanvas();
-                        }
-                    };
-                    img.src = rec.imageDataUrl;
-                }
-            } else {
-                container.style.aspectRatio = window.innerWidth < 640 ? '4 / 3' : '16 / 10';
-            }
 
             const rect = container.getBoundingClientRect();
             if (rect.width === 0 || rect.height === 0) return;
@@ -1490,11 +1752,11 @@
 
         function applyLineDashPattern(ctx, style, lineWidth) {
             if (style === 'dashed') {
-                ctx.setLineDash([lineWidth * 3.5, lineWidth * 2.2]);
+                ctx.setLineDash([lineWidth * 3, lineWidth * 2]);
             } else if (style === 'dotted') {
-                ctx.setLineDash([lineWidth * 0.4, lineWidth * 2.2]);
+                ctx.setLineDash([lineWidth * 0.4, lineWidth * 2]);
             } else if (style === 'dashdot') {
-                ctx.setLineDash([lineWidth * 4.5, lineWidth * 1.8, lineWidth * 0.5, lineWidth * 1.8]);
+                ctx.setLineDash([lineWidth * 4, lineWidth * 1.5, lineWidth * 0.5, lineWidth * 1.5]);
             } else {
                 ctx.setLineDash([]);
             }
@@ -1505,27 +1767,34 @@
             if (!pts || pts.length === 0) return;
 
             const scaleFactor = width / 1000;
-            const baseLineWidth = Math.max(1.5, (stroke.size || 3) * scaleFactor);
-            const alpha = stroke.isEraser ? 1 : (typeof stroke.opacity === 'number' ? stroke.opacity : 0.85);
-            const style = stroke.isEraser ? 'freehand' : (stroke.lineStyle || 'freehand');
+            const lineWidth = Math.max(1.5, (stroke.size || 3) * scaleFactor);
+            const style = stroke.lineStyle || 'freehand';
 
             ctx.save();
-            ctx.globalAlpha = alpha;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            ctx.strokeStyle = stroke.isEraser ? '#ffffff' : (stroke.color || '#dc2626');
-            ctx.fillStyle = ctx.strokeStyle;
-            ctx.lineWidth = baseLineWidth;
 
-            if (style === 'freehand') {
+            if (stroke.isEraser) {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.strokeStyle = 'rgba(0,0,0,1)';
+                ctx.fillStyle = 'rgba(0,0,0,1)';
                 ctx.setLineDash([]);
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                const rgba = hexToRgba(stroke.color || '#dc2626', stroke.opacity ?? 0.85);
+                ctx.strokeStyle = rgba;
+                ctx.fillStyle = rgba;
+                applyLineDashPattern(ctx, style, lineWidth);
+            }
+
+            if (style === 'freehand' || stroke.isEraser) {
                 if (pts.length === 1) {
-                    const p0 = pts[0];
                     ctx.beginPath();
-                    ctx.arc(p0.x * width, p0.y * height, baseLineWidth / 2, 0, Math.PI * 2);
+                    ctx.arc(pts[0].x * width, pts[0].y * height, lineWidth / 2, 0, Math.PI * 2);
                     ctx.fill();
                 } else {
                     ctx.beginPath();
+                    ctx.lineWidth = lineWidth;
                     ctx.moveTo(pts[0].x * width, pts[0].y * height);
                     for (let i = 1; i < pts.length; i++) {
                         ctx.lineTo(pts[i].x * width, pts[i].y * height);
@@ -1533,34 +1802,45 @@
                     ctx.stroke();
                 }
             } else {
-                // 幾何線型工具 (實線、虛線、點線、中心線、箭頭線)：以起點與終點繪製
-                const pStart = pts[0];
-                const pEnd = pts[pts.length - 1];
-                const x1 = pStart.x * width;
-                const y1 = pStart.y * height;
-                const x2 = pEnd.x * width;
-                const y2 = pEnd.y * height;
+                const start = pts[0];
+                const end = pts[pts.length - 1];
+                const x1 = start.x * width;
+                const y1 = start.y * height;
+                const x2 = end.x * width;
+                const y2 = end.y * height;
 
-                applyLineDashPattern(ctx, style, baseLineWidth);
                 ctx.beginPath();
+                ctx.lineWidth = lineWidth;
                 ctx.moveTo(x1, y1);
                 ctx.lineTo(x2, y2);
                 ctx.stroke();
 
-                // 若為箭頭線，繪製實心箭頭頭部
-                if (style === 'arrow' && Math.hypot(x2 - x1, y2 - y1) > 4) {
-                    ctx.setLineDash([]);
+                if (style === 'arrow') {
                     const angle = Math.atan2(y2 - y1, x2 - x1);
-                    const headLen = Math.max(12, baseLineWidth * 3.8);
+                    const headLen = Math.max(10, lineWidth * 3.5);
+                    ctx.setLineDash([]);
                     ctx.beginPath();
                     ctx.moveTo(x2, y2);
                     ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+                    ctx.moveTo(x2, y2);
                     ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
-                    ctx.closePath();
-                    ctx.fill();
+                    ctx.stroke();
                 }
             }
             ctx.restore();
+        }
+
+        function renderFpStrokesLayer(ctx, strokes, activeStroke, width, height) {
+            const off = document.createElement('canvas');
+            off.width = Math.max(1, Math.round(width));
+            off.height = Math.max(1, Math.round(height));
+            const offCtx = off.getContext('2d');
+
+            strokes.forEach(s => drawFpStrokeOnContext(offCtx, s, width, height));
+            if (activeStroke) {
+                drawFpStrokeOnContext(offCtx, activeStroke, width, height);
+            }
+            ctx.drawImage(off, 0, 0, width, height);
         }
 
         function redrawFloorplan() {
@@ -1578,29 +1858,47 @@
 
             const floor = fpState.currentFloor;
             const rec = getFpFloorRecord(floor);
+            const activeStroke = (fpState.isDrawing && fpState.currentPoints.length > 0) ? {
+                lineStyle: fpState.lineStyle,
+                color: fpState.color,
+                opacity: fpState.opacity,
+                size: fpState.isEraser ? fpState.size * 3 : fpState.size,
+                isEraser: fpState.isEraser,
+                points: fpState.currentPoints
+            } : null;
 
-            // 1. 繪製底圖 (若有)
             if (rec.imageDataUrl) {
-                const img = fpLoadedImageCache[floor];
-                if (img && img.complete && img.naturalWidth > 0) {
-                    ctx.drawImage(img, 0, 0, width, height);
+                const cachedImg = fpLoadedImageCache[floor];
+                if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+                    const imgRatio = cachedImg.naturalWidth / cachedImg.naturalHeight;
+                    const boxRatio = width / height;
+                    let drawW = width;
+                    let drawH = height;
+                    let offsetX = 0;
+                    let offsetY = 0;
+
+                    if (imgRatio > boxRatio) {
+                        drawH = width / imgRatio;
+                        offsetY = (height - drawH) / 2;
+                    } else {
+                        drawW = height * imgRatio;
+                        offsetX = (width - drawW) / 2;
+                    }
+
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.drawImage(cachedImg, offsetX, offsetY, drawW, drawH);
+                    renderFpStrokesLayer(ctx, rec.strokes || [], activeStroke, width, height);
+                } else {
+                    const img = new Image();
+                    img.onload = () => {
+                        fpLoadedImageCache[floor] = img;
+                        redrawFloorplan();
+                    };
+                    img.src = rec.imageDataUrl;
                 }
-            }
-
-            // 2. 繪製已儲存的塗鴉筆畫
-            const strokes = rec.strokes || [];
-            strokes.forEach(s => drawFpStrokeOnContext(ctx, s, width, height));
-
-            // 3. 繪製正在拖曳中的即時預覽線條
-            if (fpState.isDrawing && fpState.currentPoints.length > 0) {
-                drawFpStrokeOnContext(ctx, {
-                    lineStyle: fpState.lineStyle,
-                    color: fpState.color,
-                    opacity: fpState.opacity,
-                    size: fpState.isEraser ? fpState.size * 2.5 : fpState.size,
-                    isEraser: fpState.isEraser,
-                    points: fpState.currentPoints
-                }, width, height);
+            } else {
+                renderFpStrokesLayer(ctx, rec.strokes || [], activeStroke, width, height);
             }
         }
 
@@ -1631,23 +1929,19 @@
 
                 const pt = getNormalizedCanvasPoint(e, canvas);
                 if (fpState.lineStyle === 'freehand' || fpState.isEraser) {
-                    const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
-                    for (const ev of events) {
-                        const cPt = getNormalizedCanvasPoint(ev, canvas);
-                        const lastPt = fpState.currentPoints[fpState.currentPoints.length - 1];
-                        if (!lastPt || Math.hypot(cPt.x - lastPt.x, cPt.y - lastPt.y) > 0.0015) {
-                            fpState.currentPoints.push(cPt);
-                        }
+                    const lastPt = fpState.currentPoints[fpState.currentPoints.length - 1];
+                    if (!lastPt || Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) > 0.0015) {
+                        fpState.currentPoints.push(pt);
+                        redrawFloorplan();
                     }
                 } else {
-                    // 直線/虛線/箭頭工具僅保留起點與當前終點
                     if (fpState.currentPoints.length === 1) {
                         fpState.currentPoints.push(pt);
                     } else {
                         fpState.currentPoints[1] = pt;
                     }
+                    redrawFloorplan();
                 }
-                redrawFloorplan();
             };
 
             const endDraw = async (e) => {
@@ -1670,7 +1964,7 @@
                     lineStyle: fpState.lineStyle,
                     color: fpState.color,
                     opacity: fpState.opacity,
-                    size: fpState.isEraser ? fpState.size * 2.5 : fpState.size,
+                    size: fpState.isEraser ? fpState.size * 3 : fpState.size,
                     isEraser: fpState.isEraser,
                     points: [...fpState.currentPoints],
                     timestamp: Date.now()
@@ -1681,7 +1975,7 @@
                 const rec = getFpFloorRecord(floor);
                 rec.strokes.push(newStroke);
 
-                saveFpFloorLocal(floor);
+                await saveFpFloorLocal(floor);
                 renderFpFloorButtons();
                 updateFpHeaderUI();
                 redrawFloorplan();
@@ -1709,7 +2003,7 @@
                 return;
             }
             rec.strokes.pop();
-            saveFpFloorLocal(floor);
+            await saveFpFloorLocal(floor);
             renderFpFloorButtons();
             updateFpHeaderUI();
             redrawFloorplan();
@@ -1717,105 +2011,68 @@
             await syncFpFloorToCloud(floor);
         }
 
-        function toggleConfirmClearFp() {
-            const box = document.getElementById('clearFpConfirmBox');
-            if (box) box.classList.toggle('hidden');
-        }
-
-        async function executeClearFpStrokesOnly() {
-            const floor = fpState.currentFloor;
-            const rec = getFpFloorRecord(floor);
-            rec.strokes = [];
-            saveFpFloorLocal(floor);
-            renderFpFloorButtons();
-            updateFpHeaderUI();
-            redrawFloorplan();
-            toggleConfirmClearFp();
-            showToast(`已清除 ${floor} 所有塗鴉標記`);
-            await syncFpFloorToCloud(floor);
-        }
-
-        async function executeClearFpAll() {
-            const floor = fpState.currentFloor;
-            fpDataByFloor[floor] = { imageDataUrl: null, strokes: [] };
-            delete fpLoadedImageCache[floor];
-            saveFpFloorLocal(floor);
-            renderFpFloorButtons();
-            updateFpHeaderUI();
-            resizeFloorplanCanvas();
-            toggleConfirmClearFp();
-            showToast(`已清除 ${floor} 平面底圖與所有塗鴉`);
-            await syncFpFloorToCloud(floor);
-        }
-
         function downloadFloorplanImage() {
             const canvas = document.getElementById('floorplanCanvas');
             if (!canvas) return;
             try {
-                // 若無底圖時先合成白色背景再匯出
-                const exportCanvas = document.createElement('canvas');
-                exportCanvas.width = canvas.width;
-                exportCanvas.height = canvas.height;
-                const exCtx = exportCanvas.getContext('2d');
-                exCtx.fillStyle = '#ffffff';
-                exCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
-                exCtx.drawImage(canvas, 0, 0);
-
-                const dataUrl = exportCanvas.toDataURL('image/png');
+                const dataUrl = canvas.toDataURL('image/png');
                 const a = document.createElement('a');
                 const dateTag = getTodayDateStr().replace(/-/g, '');
                 a.href = dataUrl;
-                a.download = `${fpState.currentFloor}_帷幕平面圖標記_${dateTag}.png`;
+                a.download = `${fpState.currentFloor}_帷幕平面標記圖_${dateTag}.png`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-                showToast(`已匯出 ${fpState.currentFloor} 平面圖標記檔 (.png)`);
+                showToast(`已匯出 ${fpState.currentFloor} 平面標記圖 (.png)`);
             } catch (err) {
-                console.error('匯出平面圖失敗:', err);
+                console.error('匯出平面標記圖失敗:', err);
                 showToast('匯出圖檔失敗', true);
             }
         }
 
-        // 更新頂部連線狀態 UI
-        function setSyncStatus(status, message) {
+        // =========================================================================
+        // 【主進度資料永久儲存、版本繼承與 JSON 備份/還原】
+        // =========================================================================
+        function setSyncStatus(status, text) {
             const dot = document.getElementById('syncStatusDot');
-            const text = document.getElementById('syncStatusText');
-            if (!dot || !text) return;
+            const label = document.getElementById('syncStatusText');
+            if (!dot || !label) return;
 
-            text.textContent = message;
+            label.textContent = text;
             if (status === 'connected') {
                 dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-                text.className = 'text-emerald-300 font-medium';
             } else if (status === 'syncing') {
-                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
-                text.className = 'text-amber-300 font-medium';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
             } else {
                 dot.className = 'w-2 h-2 rounded-full bg-rose-400';
-                text.className = 'text-rose-300 font-medium';
             }
         }
 
-        // 本機快取儲存與自動繼承舊版資料機制
         function saveLocalFallback() {
             try {
-                appState.dataVersion = DATA_SCHEMA_VERSION;
-                localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(appState));
+                const payload = {
+                    dataVersion: appState.dataVersion || DATA_SCHEMA_VERSION,
+                    selectedFloor: appState.selectedFloor,
+                    selectedDirection: appState.selectedDirection,
+                    selectedType: appState.selectedType,
+                    baselines: appState.baselines,
+                    records: appState.records,
+                    updatedAt: Date.now()
+                };
+                localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(payload));
             } catch (e) {
-                console.warn('本機快取儲存失敗:', e);
+                console.warn('儲存本機進度快取失敗:', e);
             }
         }
 
         function loadLocalFallback() {
             try {
                 let raw = localStorage.getItem(PERMANENT_STORAGE_KEY);
-                let migratedFromLegacy = false;
-
                 if (!raw) {
-                    for (const oldKey of LEGACY_STORAGE_KEYS) {
-                        const oldRaw = localStorage.getItem(oldKey);
-                        if (oldRaw) {
-                            raw = oldRaw;
-                            migratedFromLegacy = true;
+                    for (const legacyKey of LEGACY_STORAGE_KEYS) {
+                        const legacyRaw = localStorage.getItem(legacyKey);
+                        if (legacyRaw) {
+                            raw = legacyRaw;
                             break;
                         }
                     }
@@ -1824,47 +2081,45 @@
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && typeof parsed === 'object') {
-                        if (parsed.dataVersion !== DATA_SCHEMA_VERSION) {
-                            // 偵測到新版預設數據更新，載入最新樓層數據與本週/上週明細
-                            appState = {
-                                dataVersion: DATA_SCHEMA_VERSION,
-                                selectedFloor: '26F',
-                                selectedDirection: '南向',
-                                selectedType: 'P3',
-                                baselines: { ...DEFAULT_BASELINES },
-                                records: [...DEFAULT_INITIAL_RECORDS]
-                            };
-                            saveLocalFallback();
-                            setTimeout(() => showToast('已套用最新各樓層與本週/上週進度數據！'), 600);
+                        if (parsed.selectedFloor && FLOORS.includes(parsed.selectedFloor)) {
+                            appState.selectedFloor = parsed.selectedFloor;
+                        }
+                        if (parsed.selectedDirection && DIRECTIONS.includes(parsed.selectedDirection)) {
+                            appState.selectedDirection = parsed.selectedDirection;
+                        }
+                        if (parsed.selectedType && UNIT_TYPES.includes(parsed.selectedType)) {
+                            appState.selectedType = parsed.selectedType;
+                        }
+                        if (parsed.dataVersion === DATA_SCHEMA_VERSION) {
+                            if (parsed.baselines) appState.baselines = { ...DEFAULT_BASELINES, ...parsed.baselines };
+                            if (Array.isArray(parsed.records)) appState.records = parsed.records;
                         } else {
-                            appState = {
-                                ...appState,
-                                ...parsed,
-                                baselines: { ...DEFAULT_BASELINES, ...(parsed.baselines || {}) },
-                                records: Array.isArray(parsed.records) ? parsed.records : [...DEFAULT_INITIAL_RECORDS]
-                            };
-                            if (migratedFromLegacy) {
-                                saveLocalFallback();
-                                setTimeout(() => showToast('已自動繼承先前版本的施工紀錄！'), 600);
-                            }
+                            // 若為舊版初始結構，保留使用者自己新增的非 init_ 開頭紀錄，並合併最新基準值
+                            const userCustomRecords = Array.isArray(parsed.records)
+                                ? parsed.records.filter(r => r && r.id && !String(r.id).startsWith('init_'))
+                                : [];
+                            appState.dataVersion = DATA_SCHEMA_VERSION;
+                            appState.baselines = { ...DEFAULT_BASELINES };
+                            appState.records = [...DEFAULT_INITIAL_RECORDS, ...userCustomRecords];
+                            saveLocalFallback();
                         }
                     }
                 }
             } catch (e) {
-                console.warn('讀取本機快取失敗:', e);
+                console.warn('讀取本機進度快取失敗:', e);
             }
         }
 
-        // 匯出 JSON 備份檔
         function exportBackupData() {
             try {
-                const backupPayload = {
-                    app: 'unit-installation-tracker',
+                const payload = {
+                    type: 'unit-tracker-progress-backup',
+                    dataVersion: appState.dataVersion || DATA_SCHEMA_VERSION,
                     exportedAt: new Date().toISOString(),
                     baselines: appState.baselines,
                     records: appState.records
                 };
-                const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json' });
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 const dateTag = getTodayDateStr().replace(/-/g, '');
@@ -1874,10 +2129,10 @@
                 a.click();
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                showToast('已匯出進度備份檔 (.json)');
-            } catch (e) {
-                console.error('匯出備份失敗:', e);
-                showToast('匯出備份失敗', true);
+                showToast('已下載進度備份檔 (.json)');
+            } catch (err) {
+                console.error('匯出進度備份失敗:', err);
+                showToast('匯出備份檔失敗', true);
             }
         }
 
@@ -1897,26 +2152,27 @@
             reader.onload = async (e) => {
                 try {
                     const parsed = JSON.parse(e.target.result);
-                    if (!parsed || !Array.isArray(parsed.records) || typeof parsed.baselines !== 'object') {
-                        showToast('備份檔格式不正確，無法匯入', true);
+                    if (!parsed || !Array.isArray(parsed.records)) {
+                        showToast('備份檔案格式不正確', true);
                         return;
                     }
-
-                    const newBaselines = { ...DEFAULT_BASELINES, ...parsed.baselines };
-                    const newRecords = parsed.records;
-
-                    appState.baselines = newBaselines;
-                    appState.records = newRecords;
+                    appState.dataVersion = DATA_SCHEMA_VERSION;
+                    if (parsed.baselines && typeof parsed.baselines === 'object') {
+                        appState.baselines = { ...DEFAULT_BASELINES, ...parsed.baselines };
+                    }
+                    appState.records = parsed.records;
                     saveLocalFallback();
                     refreshAllUI();
+                    showToast(`已成功匯入 ${appState.records.length} 筆施工紀錄！`);
 
                     if (!isOfflineMode && currentUser) {
                         setSyncStatus('syncing', '正在將匯入資料同步至雲端...');
                         await setDoc(getSettingsDocRef(), {
                             initialized: true,
-                            baselines: newBaselines,
+                            dataVersion: DATA_SCHEMA_VERSION,
+                            baselines: appState.baselines,
                             updatedAt: Date.now()
-                        });
+                        }, { merge: true });
 
                         const recordsCol = getRecordsCollectionRef();
                         const existingSnap = await getDocs(recordsCol);
@@ -1924,52 +2180,47 @@
                         existingSnap.forEach(d => delPromises.push(deleteDoc(doc(recordsCol, d.id))));
                         await Promise.all(delPromises);
 
-                        const addPromises = newRecords.map(rec => {
-                            const docId = rec.id || `imp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-                            return setDoc(doc(recordsCol, docId), { ...rec, id: docId });
-                        });
+                        const addPromises = appState.records.map(rec => setDoc(doc(recordsCol, rec.id), rec));
                         await Promise.all(addPromises);
                         setSyncStatus('connected', '雲端已同步 • 多裝置即時協作');
                     }
-
-                    showToast(`成功匯入並繼承 ${newRecords.length} 筆施工紀錄！`);
                 } catch (err) {
-                    console.error('匯入備份檔解析錯誤:', err);
-                    showToast('讀取備份檔失敗，請確認檔案是否完整', true);
+                    console.error('匯入備份檔失敗:', err);
+                    showToast('讀取備份檔失敗，請確認檔案未損毀', true);
                 }
             };
             reader.readAsText(file);
         }
 
-        // 日期計算工具函式
-        function getTodayDateStr() {
-            const now = new Date();
-            const offset = now.getTimezoneOffset() * 60000;
-            return new Date(now.getTime() - offset).toISOString().split('T')[0];
+        function toggleConfirmClearFp() {
+            const box = document.getElementById('clearFpConfirmBox');
+            if (box) box.classList.toggle('hidden');
         }
 
-        function shiftDateStr(dateStr, deltaDays) {
-            const [y, m, d] = dateStr.split('-').map(Number);
-            const dt = new Date(y, m - 1, d + deltaDays);
-            return formatDate(dt);
+        async function executeClearFpStrokesOnly() {
+            const floor = fpState.currentFloor;
+            const rec = getFpFloorRecord(floor);
+            rec.strokes = [];
+            await saveFpFloorLocal(floor);
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            redrawFloorplan();
+            toggleConfirmClearFp();
+            showToast(`已清除 ${floor} 所有塗鴉標記`);
+            await syncFpFloorToCloud(floor);
         }
 
-        function getWeekRange(dateStr) {
-            const [y, m, d] = dateStr.split('-').map(Number);
-            const target = new Date(y, m - 1, d);
-            const dayOfWeek = target.getDay(); // 0 = 週日, 6 = 週六
-            
-            const sunday = new Date(target);
-            sunday.setDate(target.getDate() - dayOfWeek);
-            
-            const saturday = new Date(sunday);
-            saturday.setDate(sunday.getDate() + 6);
-
-            return {
-                startStr: formatDate(sunday),
-                endStr: formatDate(saturday),
-                display: `${sunday.getMonth() + 1}/${sunday.getDate()}(日) ~ ${saturday.getMonth() + 1}/${saturday.getDate()}(六)`
-            };
+        async function executeClearFpAll() {
+            const floor = fpState.currentFloor;
+            fpDataByFloor[floor] = { imageDataUrl: null, strokes: [], updatedAt: Date.now() };
+            delete fpLoadedImageCache[floor];
+            await saveFpFloorLocal(floor);
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            resizeFloorplanCanvas();
+            toggleConfirmClearFp();
+            showToast(`已清除 ${floor} 平面底圖與所有塗鴉`);
+            await syncFpFloorToCloud(floor);
         }
 
         function formatDate(dateObj) {
@@ -2743,8 +2994,8 @@
                 }, (err) => {
                     console.error('監聽白板筆畫錯誤:', err);
                 });
-
-                // 訂閱目前所選樓層平面圖雲端同步
+                // 主動載入並訂閱雲端平面圖資料（確保任何程式更新或新裝置開啟皆無需重新匯入）
+                await loadAllFloorplansFromCloud();
                 subscribeFloorplanCloud(fpState.currentFloor);
 
             } catch (err) {
@@ -2762,6 +3013,7 @@
         async function initApp() {
             loadLocalFallback();
             loadLocalWhiteboard();
+            await initFloorplanPermanentStorage();
             setupWhiteboardEvents();
             setupFloorplanEvents();
             renderFpFloorButtons();
@@ -2830,6 +3082,9 @@
         window.executeClearFpStrokesOnly = executeClearFpStrokesOnly;
         window.executeClearFpAll = executeClearFpAll;
         window.downloadFloorplanImage = downloadFloorplanImage;
+        window.exportAllFloorplansBackup = exportAllFloorplansBackup;
+        window.triggerImportAllFloorplans = triggerImportAllFloorplans;
+        window.handleImportAllFloorplans = handleImportAllFloorplans;
 
         // 啟動應用程式
         window.addEventListener('DOMContentLoaded', initApp);
