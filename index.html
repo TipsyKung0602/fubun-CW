@@ -43,7 +43,7 @@
             -webkit-tap-highlight-color: transparent;
         }
         /* 白板畫布禁止觸控捲動，確保手機與 Apple Pencil 塗鴉流暢 */
-        #whiteboardCanvas {
+        #whiteboardCanvas, #floorplanCanvas {
             touch-action: none;
         }
     </style>
@@ -111,9 +111,9 @@
             </div>
         </div>
 
-        <!-- 分頁切換列：吊裝進度回報 vs 共用塗鴉白板 -->
+        <!-- 分頁切換列：吊裝進度回報 vs 共用塗鴉白板 vs 帷幕平面圖 -->
         <div class="bg-slate-800 border-t border-slate-700/80">
-            <div class="max-w-5xl mx-auto px-4 flex space-x-2 py-2">
+            <div class="max-w-5xl mx-auto px-4 flex flex-wrap gap-2 py-2">
                 <button type="button" id="tabBtnProgress" onclick="switchMainTab('progress')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2">
                     <i class="fa-solid fa-clipboard-check"></i>
                     <span>吊裝進度回報</span>
@@ -122,6 +122,11 @@
                     <i class="fa-solid fa-pen-nib"></i>
                     <span>共用塗鴉白板</span>
                     <span id="wbStrokeBadge" class="ml-1.5 text-[10px] bg-slate-900/70 text-amber-300 px-1.5 py-0.5 rounded-full">0 筆</span>
+                </button>
+                <button type="button" id="tabBtnFloorplan" onclick="switchMainTab('floorplan')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-map-location-dot"></i>
+                    <span>帷幕平面圖</span>
+                    <span id="fpFloorBadge" class="ml-1.5 text-[10px] bg-slate-900/70 text-emerald-300 px-1.5 py-0.5 rounded-full">1F</span>
                 </button>
             </div>
         </div>
@@ -427,6 +432,150 @@
         </div>
     </section>
 
+    <!-- 主內容區：分頁 3 - 帷幕平面圖與樓層標記塗鴉 -->
+    <section id="tabPanelFloorplan" class="hidden max-w-5xl mx-auto px-4 pt-6 space-y-5">
+        <!-- 1. 樓層選擇列表 (1~27F, R1~R3F) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-building-columns text-blue-600 mr-2"></i>
+                        選擇平面圖樓層 (1F～27F、R1F～R3F)
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">點擊任一樓層按鈕進入該層平面圖，已匯入底圖或有標記的樓層會顯示綠色標示。</p>
+                </div>
+                <span id="fpCurrentFloorTitle" class="text-xs font-bold bg-blue-100 text-blue-800 px-3 py-1 rounded-full">目前檢視：1F 帷幕平面圖</span>
+            </div>
+            <div id="fpFloorGrid" class="grid grid-cols-5 sm:grid-cols-10 gap-2">
+                <!-- 由 JS 動態生成 1F~27F, R1F~R3F 按鈕 -->
+            </div>
+        </div>
+
+        <!-- 2. 該樓層平面圖匯入與專業線型/透明度塗鴉區 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+            <!-- 標題與底圖操作按鈕列 -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                    <h3 id="fpActiveHeading" class="text-base font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-compass-drafting text-indigo-600 mr-2"></i>
+                        1F 帷幕平面圖標記區
+                    </h3>
+                    <p id="fpImageStatusText" class="text-xs text-slate-500 mt-0.5">尚未匯入此樓層平面圖，請點擊右側「匯入平面圖」上傳圖檔（支援 PNG / JPG / WebP）。</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="file" id="fpImageUploadInput" accept="image/*" class="hidden" onchange="handleFloorplanImageUpload(event)">
+                    <button type="button" onclick="triggerFloorplanUpload()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-file-import"></i>
+                        <span>匯入平面圖</span>
+                    </button>
+                    <button type="button" onclick="undoFpStroke()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-300 transition flex items-center space-x-1">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>復原</span>
+                    </button>
+                    <button type="button" onclick="downloadFloorplanImage()" class="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-xl border border-emerald-200 transition flex items-center space-x-1">
+                        <i class="fa-solid fa-download"></i>
+                        <span>匯出標記圖</span>
+                    </button>
+                    <button type="button" onclick="toggleConfirmClearFp()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-xl border border-rose-200 transition flex items-center space-x-1">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>清除</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 內嵌式清除確認框 -->
+            <div id="clearFpConfirmBox" class="hidden p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span class="text-rose-800 font-semibold">請選擇要清除此樓層的「僅清除塗鴉標記」或「連同平面底圖一併清除」：</span>
+                <div class="flex flex-wrap gap-2 shrink-0">
+                    <button type="button" onclick="executeClearFpStrokesOnly()" class="px-3 py-1.5 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-700">僅清除塗鴉</button>
+                    <button type="button" onclick="executeClearFpAll()" class="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg hover:bg-rose-700">清除底圖與塗鴉</button>
+                    <button type="button" onclick="toggleConfirmClearFp()" class="px-3 py-1.5 bg-white text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50">取消</button>
+                </div>
+            </div>
+
+            <!-- 塗鴉工具列：線型工具 + 顏色 + 透明度滑桿 + 粗細與防誤觸 -->
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 space-y-3">
+                <!-- 第一排：線型工具選擇 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-bold text-slate-600 mr-1"><i class="fa-solid fa-bezier-curve text-indigo-600 mr-1"></i>線型工具：</span>
+                    <button type="button" onclick="setFpLineStyle('freehand')" data-fp-style="freehand" class="fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white border border-indigo-600 transition flex items-center space-x-1">
+                        <i class="fa-solid fa-paintbrush"></i>
+                        <span>自由畫筆</span>
+                    </button>
+                    <button type="button" onclick="setFpLineStyle('solid')" data-fp-style="solid" class="fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1">
+                        <span>━━ 實線</span>
+                    </button>
+                    <button type="button" onclick="setFpLineStyle('dashed')" data-fp-style="dashed" class="fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1">
+                        <span>╌╌ 虛線</span>
+                    </button>
+                    <button type="button" onclick="setFpLineStyle('dotted')" data-fp-style="dotted" class="fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1">
+                        <span>┈┈ 點線</span>
+                    </button>
+                    <button type="button" onclick="setFpLineStyle('dashdot')" data-fp-style="dashdot" class="fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1">
+                        <span>━·━ 中心線</span>
+                    </button>
+                    <button type="button" onclick="setFpLineStyle('arrow')" data-fp-style="arrow" class="fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1">
+                        <span>➔ 箭頭線</span>
+                    </button>
+                    <button type="button" id="fpEraserBtn" onclick="toggleFpEraser()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1">
+                        <i class="fa-solid fa-eraser text-slate-500"></i>
+                        <span>橡皮擦</span>
+                    </button>
+                </div>
+
+                <!-- 第二排：顏色選擇 + 透明度顯示調整 + 粗細 + 觸控筆防誤觸 -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70">
+                    <!-- 顏色與即時透明度預覽 -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold text-slate-600">顏色：</span>
+                        <button type="button" onclick="setFpColor('#dc2626')" data-fp-color="#dc2626" class="fp-color-btn w-7 h-7 rounded-full bg-red-600 ring-2 ring-offset-2 ring-blue-500 transition" title="紅色"></button>
+                        <button type="button" onclick="setFpColor('#2563eb')" data-fp-color="#2563eb" class="fp-color-btn w-7 h-7 rounded-full bg-blue-600 transition" title="藍色"></button>
+                        <button type="button" onclick="setFpColor('#16a34a')" data-fp-color="#16a34a" class="fp-color-btn w-7 h-7 rounded-full bg-green-600 transition" title="綠色"></button>
+                        <button type="button" onclick="setFpColor('#eab308')" data-fp-color="#eab308" class="fp-color-btn w-7 h-7 rounded-full bg-yellow-500 transition" title="螢光黃"></button>
+                        <button type="button" onclick="setFpColor('#ea580c')" data-fp-color="#ea580c" class="fp-color-btn w-7 h-7 rounded-full bg-orange-600 transition" title="橘色"></button>
+                        <button type="button" onclick="setFpColor('#9333ea')" data-fp-color="#9333ea" class="fp-color-btn w-7 h-7 rounded-full bg-purple-600 transition" title="紫色"></button>
+                        <button type="button" onclick="setFpColor('#0f172a')" data-fp-color="#0f172a" class="fp-color-btn w-7 h-7 rounded-full bg-slate-900 transition" title="黑色"></button>
+                        <input type="color" id="fpCustomColorPicker" value="#dc2626" onchange="setFpColor(this.value)" class="w-7 h-7 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5" title="自訂顏色">
+
+                        <!-- 透明度滑桿與顯示徽章 -->
+                        <div class="flex items-center space-x-2 bg-white px-2.5 py-1 rounded-xl border border-slate-300 ml-1">
+                            <span class="text-xs font-semibold text-slate-600">透明度：</span>
+                            <input type="range" id="fpOpacitySlider" min="10" max="100" step="5" value="85" oninput="setFpOpacity(this.value)" class="w-20 sm:w-24 accent-blue-600 cursor-pointer">
+                            <span id="fpOpacityValueBadge" class="text-xs font-extrabold text-blue-700 w-9 text-right">85%</span>
+                            <span id="fpColorAlphaPreview" class="w-4 h-4 rounded-full border border-slate-300 shrink-0" style="background-color: rgba(220, 38, 38, 0.85);"></span>
+                        </div>
+                    </div>
+
+                    <!-- 線條粗細與觸控筆模式 -->
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs font-semibold text-slate-500">粗細：</span>
+                        <button type="button" onclick="setFpSize(3)" data-fp-size="3" class="fp-size-btn px-2 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 transition">細</button>
+                        <button type="button" onclick="setFpSize(6)" data-fp-size="6" class="fp-size-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition">中</button>
+                        <button type="button" onclick="setFpSize(12)" data-fp-size="12" class="fp-size-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition">粗</button>
+                        <button type="button" onclick="setFpSize(22)" data-fp-size="22" class="fp-size-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition">螢光寬</button>
+                        <button type="button" id="fpPenOnlyBtn" onclick="toggleFpPenOnly()" class="ml-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1" title="開啟後僅接受 Apple Pencil / 觸控筆輸入">
+                            <i class="fa-solid fa-pen-fancy text-blue-600"></i>
+                            <span>僅限筆：關</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 平面圖與塗鴉畫布容器 -->
+            <div id="floorplanContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-slate-100 border-2 border-slate-300 rounded-2xl overflow-hidden shadow-inner flex items-center justify-center">
+                <!-- 無底圖時的提示浮層 -->
+                <div id="fpEmptyPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-6 text-center z-0">
+                    <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center text-2xl mb-2 border border-blue-100">
+                        <i class="fa-regular fa-map"></i>
+                    </div>
+                    <p class="text-sm font-bold text-slate-600">尚未匯入 <span id="fpPlaceholderFloorName">1F</span> 平面底圖</p>
+                    <p class="text-xs text-slate-400 mt-1">您可直接在此塗鴉，或點擊上方「匯入平面圖」載入該樓層圖檔後進行標記</p>
+                </div>
+                <canvas id="floorplanCanvas" class="relative z-10 w-full h-full block cursor-crosshair"></canvas>
+            </div>
+        </div>
+    </section>
+
     <!-- 底部協作狀態與完整裝置識別碼 -->
     <footer class="max-w-5xl mx-auto px-4 mt-8 text-center text-[11px] text-slate-400">
         <p>跨裝置同步識別碼：<span id="fullUserIdDisplay" class="font-mono text-slate-500 select-all">載入中...</span></p>
@@ -474,16 +623,15 @@
         import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // =========================================================================
-        // 【雲端同步設定區】部署至 GitHub Pages 時，請將 Firebase 申請到的 6 行設定貼在下方
+        // 【雲端同步設定區】已直接內建專屬 Firebase 雲端資料庫設定
         // =========================================================================
         const CUSTOM_FIREBASE_CONFIG = {
-apiKey: "AIzaSyAZ7GO3LiTcVJyBzcJYR3IC0kfKoHqhy8Y",
-authDomain: "fubun-cw.firebaseapp.com",
-projectId: "fubun-cw",
-storageBucket: "fubun-cw.firebasestorage.app",
-messagingSenderId: "330897228974",
-appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
-
+            apiKey: "AIzaSyAZ7GO3LiTcVJyBzcJYR3IC0kfKoHqhy8Y",
+            authDomain: "fubun-cw.firebaseapp.com",
+            projectId: "fubun-cw",
+            storageBucket: "fubun-cw.firebasestorage.app",
+            messagingSenderId: "330897228974",
+            appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
         };
         const CUSTOM_APP_ID = "unit-installation-tracker-v1";
 
@@ -576,6 +724,10 @@ appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
             return collection(db, 'artifacts', appId, 'public', 'data', 'whiteboard_strokes');
         }
 
+        function getFloorplanDocRef(floor) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'floorplan_sheets', floor);
+        }
+
         // =========================================================================
         // 【線上同步塗鴉白板核心邏輯 (支援滑鼠、觸控與 Apple Pencil)】
         // =========================================================================
@@ -606,33 +758,34 @@ appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
         function switchMainTab(tabName) {
             const panelProgress = document.getElementById('tabPanelProgress');
             const panelWhiteboard = document.getElementById('tabPanelWhiteboard');
+            const panelFloorplan = document.getElementById('tabPanelFloorplan');
             const btnProgress = document.getElementById('tabBtnProgress');
             const btnWhiteboard = document.getElementById('tabBtnWhiteboard');
+            const btnFloorplan = document.getElementById('tabBtnFloorplan');
+
+            const activeBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
+            const inactiveBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+
+            panelProgress?.classList.add('hidden');
+            panelWhiteboard?.classList.add('hidden');
+            panelFloorplan?.classList.add('hidden');
+
+            if (btnProgress) btnProgress.className = inactiveBtnClass;
+            if (btnWhiteboard) btnWhiteboard.className = inactiveBtnClass;
+            if (btnFloorplan) btnFloorplan.className = inactiveBtnClass;
 
             if (tabName === 'whiteboard') {
-                panelProgress?.classList.add('hidden');
                 panelWhiteboard?.classList.remove('hidden');
-
-                if (btnWhiteboard) {
-                    btnWhiteboard.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
-                }
-                if (btnProgress) {
-                    btnProgress.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
-                }
-
-                requestAnimationFrame(() => {
-                    resizeWhiteboardCanvas();
-                });
+                if (btnWhiteboard) btnWhiteboard.className = activeBtnClass;
+                requestAnimationFrame(() => resizeWhiteboardCanvas());
+            } else if (tabName === 'floorplan') {
+                panelFloorplan?.classList.remove('hidden');
+                if (btnFloorplan) btnFloorplan.className = activeBtnClass;
+                renderFpFloorButtons();
+                requestAnimationFrame(() => resizeFloorplanCanvas());
             } else {
-                panelWhiteboard?.classList.add('hidden');
                 panelProgress?.classList.remove('hidden');
-
-                if (btnProgress) {
-                    btnProgress.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
-                }
-                if (btnWhiteboard) {
-                    btnWhiteboard.className = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
-                }
+                if (btnProgress) btnProgress.className = activeBtnClass;
             }
         }
 
@@ -977,6 +1130,649 @@ appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
             } catch (err) {
                 console.error('下載白板圖檔失敗:', err);
                 showToast('下載圖檔失敗', true);
+            }
+        }
+
+        // =========================================================================
+        // 【帷幕平面圖分頁核心邏輯 (1~27F, R1~R3F 底圖匯入、線型工具與透明度塗鴉)】
+        // =========================================================================
+        const FP_LOCAL_STORAGE_PREFIX = 'unit_tracker_floorplan_v1_';
+        let fpDataByFloor = {}; // { '1F': { imageDataUrl: string|null, strokes: Array } }
+        let fpLoadedImageCache = {}; // { '1F': HTMLImageElement }
+        let fpCloudUnsubscribe = null;
+
+        let fpState = {
+            currentFloor: '1F',
+            lineStyle: 'freehand', // 'freehand' | 'solid' | 'dashed' | 'dotted' | 'dashdot' | 'arrow'
+            color: '#dc2626',
+            opacity: 0.85,
+            size: 3,
+            isEraser: false,
+            penOnly: false,
+            activePointerId: null,
+            isDrawing: false,
+            currentPoints: []
+        };
+
+        function getFpFloorRecord(floor) {
+            if (!fpDataByFloor[floor]) {
+                try {
+                    const raw = localStorage.getItem(FP_LOCAL_STORAGE_PREFIX + floor);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        fpDataByFloor[floor] = {
+                            imageDataUrl: parsed.imageDataUrl || null,
+                            strokes: Array.isArray(parsed.strokes) ? parsed.strokes : []
+                        };
+                    } else {
+                        fpDataByFloor[floor] = { imageDataUrl: null, strokes: [] };
+                    }
+                } catch (e) {
+                    fpDataByFloor[floor] = { imageDataUrl: null, strokes: [] };
+                }
+            }
+            return fpDataByFloor[floor];
+        }
+
+        function saveFpFloorLocal(floor) {
+            try {
+                const record = getFpFloorRecord(floor);
+                localStorage.setItem(FP_LOCAL_STORAGE_PREFIX + floor, JSON.stringify(record));
+            } catch (e) {
+                console.warn('儲存本機平面圖資料失敗 (可能超出容量):', e);
+                showToast('本機儲存空間不足，建議匯出圖檔保存', true);
+            }
+        }
+
+        async function syncFpFloorToCloud(floor) {
+            if (isOfflineMode || !currentUser) return;
+            try {
+                const record = getFpFloorRecord(floor);
+                await setDoc(getFloorplanDocRef(floor), {
+                    floor: floor,
+                    imageDataUrl: record.imageDataUrl || null,
+                    strokes: record.strokes || [],
+                    updatedAt: Date.now()
+                });
+            } catch (err) {
+                console.error('同步平面圖至雲端失敗:', err);
+            }
+        }
+
+        function subscribeFloorplanCloud(floor) {
+            if (fpCloudUnsubscribe) {
+                fpCloudUnsubscribe();
+                fpCloudUnsubscribe = null;
+            }
+            if (isOfflineMode || !currentUser || !db) return;
+
+            fpCloudUnsubscribe = onSnapshot(getFloorplanDocRef(floor), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const prevImg = fpDataByFloor[floor]?.imageDataUrl;
+                    fpDataByFloor[floor] = {
+                        imageDataUrl: data.imageDataUrl || null,
+                        strokes: Array.isArray(data.strokes) ? data.strokes : []
+                    };
+                    if (prevImg !== fpDataByFloor[floor].imageDataUrl) {
+                        delete fpLoadedImageCache[floor];
+                    }
+                    saveFpFloorLocal(floor);
+                    if (fpState.currentFloor === floor) {
+                        updateFpHeaderUI();
+                        redrawFloorplan();
+                    }
+                    renderFpFloorButtons();
+                }
+            }, (err) => {
+                console.warn('監聽平面圖雲端同步錯誤:', err);
+            });
+        }
+
+        function renderFpFloorButtons() {
+            const grid = document.getElementById('fpFloorGrid');
+            if (!grid) return;
+
+            grid.innerHTML = FLOORS.map(floor => {
+                const isSelected = fpState.currentFloor === floor;
+                const rec = getFpFloorRecord(floor);
+                const hasContent = Boolean(rec.imageDataUrl) || (rec.strokes && rec.strokes.length > 0);
+
+                let btnClass = 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+                let dotHtml = '';
+
+                if (isSelected) {
+                    btnClass = 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-300';
+                } else if (hasContent) {
+                    btnClass = 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100';
+                }
+
+                if (hasContent) {
+                    dotHtml = `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-300' : 'bg-emerald-500'} ml-1"></span>`;
+                }
+
+                return `
+                    <button type="button" onclick="selectFloorplanFloor('${floor}')"
+                        class="py-2 px-1 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center justify-center ${btnClass}">
+                        <span>${floor}</span>
+                        ${dotHtml}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function updateFpHeaderUI() {
+            const floor = fpState.currentFloor;
+            const rec = getFpFloorRecord(floor);
+            const badge = document.getElementById('fpFloorBadge');
+            const title = document.getElementById('fpCurrentFloorTitle');
+            const heading = document.getElementById('fpActiveHeading');
+            const statusText = document.getElementById('fpImageStatusText');
+            const placeholder = document.getElementById('fpEmptyPlaceholder');
+            const placeholderName = document.getElementById('fpPlaceholderFloorName');
+
+            if (badge) badge.textContent = floor;
+            if (title) title.textContent = `目前檢視：${floor} 帷幕平面圖`;
+            if (heading) {
+                heading.innerHTML = `<i class="fa-solid fa-compass-drafting text-indigo-600 mr-2"></i>${floor} 帷幕平面圖標記區 <span class="ml-2 text-xs font-normal text-slate-400">(${rec.strokes.length} 筆標記)</span>`;
+            }
+            if (placeholderName) placeholderName.textContent = floor;
+
+            if (rec.imageDataUrl) {
+                if (statusText) statusText.textContent = `已載入 ${floor} 平面圖底圖，可使用下方線型與透明度工具進行標記。`;
+                placeholder?.classList.add('hidden');
+            } else {
+                if (statusText) statusText.textContent = `尚未匯入 ${floor} 平面圖底圖，可點擊右側「匯入平面圖」上傳圖片。`;
+                placeholder?.classList.remove('hidden');
+            }
+        }
+
+        function selectFloorplanFloor(floor) {
+            fpState.currentFloor = floor;
+            fpState.isDrawing = false;
+            fpState.currentPoints = [];
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            subscribeFloorplanCloud(floor);
+            requestAnimationFrame(() => resizeFloorplanCanvas());
+        }
+
+        function triggerFloorplanUpload() {
+            const input = document.getElementById('fpImageUploadInput');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function handleFloorplanImageUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = async () => {
+                    // 適度壓縮尺寸以兼顧清晰度與跨裝置同步/本機儲存上限 (最大邊長 1600px)
+                    const maxDim = 1600;
+                    let targetW = img.width;
+                    let targetH = img.height;
+                    if (targetW > maxDim || targetH > maxDim) {
+                        if (targetW >= targetH) {
+                            targetH = Math.round((targetH * maxDim) / targetW);
+                            targetW = maxDim;
+                        } else {
+                            targetW = Math.round((targetW * maxDim) / targetH);
+                            targetH = maxDim;
+                        }
+                    }
+
+                    const offCanvas = document.createElement('canvas');
+                    offCanvas.width = targetW;
+                    offCanvas.height = targetH;
+                    const offCtx = offCanvas.getContext('2d');
+                    offCtx.fillStyle = '#ffffff';
+                    offCtx.fillRect(0, 0, targetW, targetH);
+                    offCtx.drawImage(img, 0, 0, targetW, targetH);
+
+                    const compressedDataUrl = offCanvas.toDataURL('image/jpeg', 0.82);
+                    const floor = fpState.currentFloor;
+                    const rec = getFpFloorRecord(floor);
+                    rec.imageDataUrl = compressedDataUrl;
+                    delete fpLoadedImageCache[floor];
+
+                    saveFpFloorLocal(floor);
+                    renderFpFloorButtons();
+                    updateFpHeaderUI();
+                    resizeFloorplanCanvas();
+                    showToast(`已成功匯入 ${floor} 帷幕平面圖！`);
+                    await syncFpFloorToCloud(floor);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function setFpLineStyle(style) {
+            fpState.lineStyle = style;
+            fpState.isEraser = false;
+
+            document.querySelectorAll('.fp-style-btn').forEach(btn => {
+                if (btn.dataset.fpStyle === style) {
+                    btn.className = 'fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white border border-indigo-600 transition flex items-center space-x-1';
+                } else {
+                    btn.className = 'fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+                }
+            });
+
+            const eraserBtn = document.getElementById('fpEraserBtn');
+            if (eraserBtn) {
+                eraserBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+            }
+        }
+
+        function toggleFpEraser() {
+            fpState.isEraser = true;
+            document.querySelectorAll('.fp-style-btn').forEach(btn => {
+                btn.className = 'fp-style-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+            });
+            const eraserBtn = document.getElementById('fpEraserBtn');
+            if (eraserBtn) {
+                eraserBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 shadow-sm transition flex items-center space-x-1';
+            }
+        }
+
+        function hexToRgba(hex, alpha) {
+            const clean = hex.replace('#', '');
+            const r = parseInt(clean.substring(0, 2), 16) || 0;
+            const g = parseInt(clean.substring(2, 4), 16) || 0;
+            const b = parseInt(clean.substring(4, 6), 16) || 0;
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+
+        function updateFpAlphaPreview() {
+            const badge = document.getElementById('fpOpacityValueBadge');
+            const previewDot = document.getElementById('fpColorAlphaPreview');
+            const pct = Math.round(fpState.opacity * 100);
+            if (badge) badge.textContent = `${pct}%`;
+            if (previewDot) {
+                previewDot.style.backgroundColor = hexToRgba(fpState.color, fpState.opacity);
+            }
+        }
+
+        function setFpColor(color) {
+            fpState.color = color;
+            if (fpState.isEraser) {
+                setFpLineStyle(fpState.lineStyle);
+            }
+            const picker = document.getElementById('fpCustomColorPicker');
+            if (picker && /^#[0-9A-Fa-f]{6}$/.test(color)) {
+                picker.value = color;
+            }
+            document.querySelectorAll('.fp-color-btn').forEach(btn => {
+                if (btn.dataset.fpColor?.toLowerCase() === color.toLowerCase()) {
+                    btn.classList.add('ring-2', 'ring-offset-2', 'ring-blue-500');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-offset-2', 'ring-blue-500');
+                }
+            });
+            updateFpAlphaPreview();
+        }
+
+        function setFpOpacity(val) {
+            const num = Math.min(100, Math.max(10, Number(val) || 100));
+            fpState.opacity = Number((num / 100).toFixed(2));
+            updateFpAlphaPreview();
+        }
+
+        function setFpSize(size) {
+            fpState.size = size;
+            document.querySelectorAll('.fp-size-btn').forEach(btn => {
+                if (Number(btn.dataset.fpSize) === size) {
+                    btn.className = 'fp-size-btn px-2 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white border border-blue-600 transition';
+                } else {
+                    btn.className = 'fp-size-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition';
+                }
+            });
+        }
+
+        function toggleFpPenOnly() {
+            fpState.penOnly = !fpState.penOnly;
+            const btn = document.getElementById('fpPenOnlyBtn');
+            if (btn) {
+                btn.className = fpState.penOnly
+                    ? 'ml-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white border border-indigo-600 shadow-sm transition flex items-center space-x-1'
+                    : 'ml-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
+                btn.innerHTML = `<i class="fa-solid fa-pen-fancy ${fpState.penOnly ? 'text-amber-300' : 'text-blue-600'}"></i><span>僅限筆：${fpState.penOnly ? '開' : '關'}</span>`;
+            }
+            showToast(fpState.penOnly ? '已開啟「僅限觸控筆」，手掌靠在螢幕不會誤觸' : '已關閉僅限觸控筆');
+        }
+
+        function resizeFloorplanCanvas() {
+            const canvas = document.getElementById('floorplanCanvas');
+            const container = document.getElementById('floorplanContainer');
+            if (!canvas || !container) return;
+
+            const floor = fpState.currentFloor;
+            const rec = getFpFloorRecord(floor);
+
+            // 若有匯入平面圖，依圖片原始長寬比自動調整容器高度，避免平面圖變形
+            if (rec.imageDataUrl) {
+                const cachedImg = fpLoadedImageCache[floor];
+                if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+                    container.style.aspectRatio = `${cachedImg.naturalWidth} / ${cachedImg.naturalHeight}`;
+                } else {
+                    const img = new Image();
+                    img.onload = () => {
+                        fpLoadedImageCache[floor] = img;
+                        if (fpState.currentFloor === floor) {
+                            container.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+                            resizeFloorplanCanvas();
+                        }
+                    };
+                    img.src = rec.imageDataUrl;
+                }
+            } else {
+                container.style.aspectRatio = window.innerWidth < 640 ? '4 / 3' : '16 / 10';
+            }
+
+            const rect = container.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(rect.width * dpr);
+            canvas.height = Math.round(rect.height * dpr);
+
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            redrawFloorplan();
+        }
+
+        function applyLineDashPattern(ctx, style, lineWidth) {
+            if (style === 'dashed') {
+                ctx.setLineDash([lineWidth * 3.5, lineWidth * 2.2]);
+            } else if (style === 'dotted') {
+                ctx.setLineDash([lineWidth * 0.4, lineWidth * 2.2]);
+            } else if (style === 'dashdot') {
+                ctx.setLineDash([lineWidth * 4.5, lineWidth * 1.8, lineWidth * 0.5, lineWidth * 1.8]);
+            } else {
+                ctx.setLineDash([]);
+            }
+        }
+
+        function drawFpStrokeOnContext(ctx, stroke, width, height) {
+            const pts = stroke.points;
+            if (!pts || pts.length === 0) return;
+
+            const scaleFactor = width / 1000;
+            const baseLineWidth = Math.max(1.5, (stroke.size || 3) * scaleFactor);
+            const alpha = stroke.isEraser ? 1 : (typeof stroke.opacity === 'number' ? stroke.opacity : 0.85);
+            const style = stroke.isEraser ? 'freehand' : (stroke.lineStyle || 'freehand');
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = stroke.isEraser ? '#ffffff' : (stroke.color || '#dc2626');
+            ctx.fillStyle = ctx.strokeStyle;
+            ctx.lineWidth = baseLineWidth;
+
+            if (style === 'freehand') {
+                ctx.setLineDash([]);
+                if (pts.length === 1) {
+                    const p0 = pts[0];
+                    ctx.beginPath();
+                    ctx.arc(p0.x * width, p0.y * height, baseLineWidth / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(pts[0].x * width, pts[0].y * height);
+                    for (let i = 1; i < pts.length; i++) {
+                        ctx.lineTo(pts[i].x * width, pts[i].y * height);
+                    }
+                    ctx.stroke();
+                }
+            } else {
+                // 幾何線型工具 (實線、虛線、點線、中心線、箭頭線)：以起點與終點繪製
+                const pStart = pts[0];
+                const pEnd = pts[pts.length - 1];
+                const x1 = pStart.x * width;
+                const y1 = pStart.y * height;
+                const x2 = pEnd.x * width;
+                const y2 = pEnd.y * height;
+
+                applyLineDashPattern(ctx, style, baseLineWidth);
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+
+                // 若為箭頭線，繪製實心箭頭頭部
+                if (style === 'arrow' && Math.hypot(x2 - x1, y2 - y1) > 4) {
+                    ctx.setLineDash([]);
+                    const angle = Math.atan2(y2 - y1, x2 - x1);
+                    const headLen = Math.max(12, baseLineWidth * 3.8);
+                    ctx.beginPath();
+                    ctx.moveTo(x2, y2);
+                    ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+                    ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
+        function redrawFloorplan() {
+            const canvas = document.getElementById('floorplanCanvas');
+            const container = document.getElementById('floorplanContainer');
+            if (!canvas || !container) return;
+
+            const rect = container.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            if (width === 0 || height === 0) return;
+
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, width, height);
+
+            const floor = fpState.currentFloor;
+            const rec = getFpFloorRecord(floor);
+
+            // 1. 繪製底圖 (若有)
+            if (rec.imageDataUrl) {
+                const img = fpLoadedImageCache[floor];
+                if (img && img.complete && img.naturalWidth > 0) {
+                    ctx.drawImage(img, 0, 0, width, height);
+                }
+            }
+
+            // 2. 繪製已儲存的塗鴉筆畫
+            const strokes = rec.strokes || [];
+            strokes.forEach(s => drawFpStrokeOnContext(ctx, s, width, height));
+
+            // 3. 繪製正在拖曳中的即時預覽線條
+            if (fpState.isDrawing && fpState.currentPoints.length > 0) {
+                drawFpStrokeOnContext(ctx, {
+                    lineStyle: fpState.lineStyle,
+                    color: fpState.color,
+                    opacity: fpState.opacity,
+                    size: fpState.isEraser ? fpState.size * 2.5 : fpState.size,
+                    isEraser: fpState.isEraser,
+                    points: fpState.currentPoints
+                }, width, height);
+            }
+        }
+
+        function setupFloorplanEvents() {
+            const canvas = document.getElementById('floorplanCanvas');
+            if (!canvas) return;
+
+            const startDraw = (e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                if (fpState.penOnly && e.pointerType === 'touch') return;
+                if (fpState.isDrawing && fpState.activePointerId !== null) return;
+
+                if (e.cancelable) e.preventDefault();
+                fpState.isDrawing = true;
+                fpState.activePointerId = e.pointerId;
+                try {
+                    canvas.setPointerCapture(e.pointerId);
+                } catch (_) {}
+
+                const pt = getNormalizedCanvasPoint(e, canvas);
+                fpState.currentPoints = [pt];
+                redrawFloorplan();
+            };
+
+            const moveDraw = (e) => {
+                if (!fpState.isDrawing || e.pointerId !== fpState.activePointerId) return;
+                if (e.cancelable) e.preventDefault();
+
+                const pt = getNormalizedCanvasPoint(e, canvas);
+                if (fpState.lineStyle === 'freehand' || fpState.isEraser) {
+                    const events = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+                    for (const ev of events) {
+                        const cPt = getNormalizedCanvasPoint(ev, canvas);
+                        const lastPt = fpState.currentPoints[fpState.currentPoints.length - 1];
+                        if (!lastPt || Math.hypot(cPt.x - lastPt.x, cPt.y - lastPt.y) > 0.0015) {
+                            fpState.currentPoints.push(cPt);
+                        }
+                    }
+                } else {
+                    // 直線/虛線/箭頭工具僅保留起點與當前終點
+                    if (fpState.currentPoints.length === 1) {
+                        fpState.currentPoints.push(pt);
+                    } else {
+                        fpState.currentPoints[1] = pt;
+                    }
+                }
+                redrawFloorplan();
+            };
+
+            const endDraw = async (e) => {
+                if (!fpState.isDrawing) return;
+                if (e && e.pointerId !== undefined && e.pointerId !== fpState.activePointerId) return;
+                if (e && e.cancelable) e.preventDefault();
+
+                fpState.isDrawing = false;
+                if (e && e.pointerId !== undefined) {
+                    try {
+                        canvas.releasePointerCapture(e.pointerId);
+                    } catch (_) {}
+                }
+                fpState.activePointerId = null;
+
+                if (fpState.currentPoints.length === 0) return;
+
+                const newStroke = {
+                    id: `fp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                    lineStyle: fpState.lineStyle,
+                    color: fpState.color,
+                    opacity: fpState.opacity,
+                    size: fpState.isEraser ? fpState.size * 2.5 : fpState.size,
+                    isEraser: fpState.isEraser,
+                    points: [...fpState.currentPoints],
+                    timestamp: Date.now()
+                };
+
+                fpState.currentPoints = [];
+                const floor = fpState.currentFloor;
+                const rec = getFpFloorRecord(floor);
+                rec.strokes.push(newStroke);
+
+                saveFpFloorLocal(floor);
+                renderFpFloorButtons();
+                updateFpHeaderUI();
+                redrawFloorplan();
+                await syncFpFloorToCloud(floor);
+            };
+
+            canvas.addEventListener('pointerdown', startDraw);
+            canvas.addEventListener('pointermove', moveDraw);
+            canvas.addEventListener('pointerup', endDraw);
+            canvas.addEventListener('pointercancel', endDraw);
+
+            window.addEventListener('resize', () => {
+                const panelFloorplan = document.getElementById('tabPanelFloorplan');
+                if (panelFloorplan && !panelFloorplan.classList.contains('hidden')) {
+                    resizeFloorplanCanvas();
+                }
+            });
+        }
+
+        async function undoFpStroke() {
+            const floor = fpState.currentFloor;
+            const rec = getFpFloorRecord(floor);
+            if (!rec.strokes || rec.strokes.length === 0) {
+                showToast(`${floor} 目前沒有可復原的標記`, true);
+                return;
+            }
+            rec.strokes.pop();
+            saveFpFloorLocal(floor);
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            redrawFloorplan();
+            showToast(`已復原 ${floor} 上一筆標記`);
+            await syncFpFloorToCloud(floor);
+        }
+
+        function toggleConfirmClearFp() {
+            const box = document.getElementById('clearFpConfirmBox');
+            if (box) box.classList.toggle('hidden');
+        }
+
+        async function executeClearFpStrokesOnly() {
+            const floor = fpState.currentFloor;
+            const rec = getFpFloorRecord(floor);
+            rec.strokes = [];
+            saveFpFloorLocal(floor);
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            redrawFloorplan();
+            toggleConfirmClearFp();
+            showToast(`已清除 ${floor} 所有塗鴉標記`);
+            await syncFpFloorToCloud(floor);
+        }
+
+        async function executeClearFpAll() {
+            const floor = fpState.currentFloor;
+            fpDataByFloor[floor] = { imageDataUrl: null, strokes: [] };
+            delete fpLoadedImageCache[floor];
+            saveFpFloorLocal(floor);
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            resizeFloorplanCanvas();
+            toggleConfirmClearFp();
+            showToast(`已清除 ${floor} 平面底圖與所有塗鴉`);
+            await syncFpFloorToCloud(floor);
+        }
+
+        function downloadFloorplanImage() {
+            const canvas = document.getElementById('floorplanCanvas');
+            if (!canvas) return;
+            try {
+                // 若無底圖時先合成白色背景再匯出
+                const exportCanvas = document.createElement('canvas');
+                exportCanvas.width = canvas.width;
+                exportCanvas.height = canvas.height;
+                const exCtx = exportCanvas.getContext('2d');
+                exCtx.fillStyle = '#ffffff';
+                exCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+                exCtx.drawImage(canvas, 0, 0);
+
+                const dataUrl = exportCanvas.toDataURL('image/png');
+                const a = document.createElement('a');
+                const dateTag = getTodayDateStr().replace(/-/g, '');
+                a.href = dataUrl;
+                a.download = `${fpState.currentFloor}_帷幕平面圖標記_${dateTag}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast(`已匯出 ${fpState.currentFloor} 平面圖標記檔 (.png)`);
+            } catch (err) {
+                console.error('匯出平面圖失敗:', err);
+                showToast('匯出圖檔失敗', true);
             }
         }
 
@@ -1948,6 +2744,9 @@ appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
                     console.error('監聽白板筆畫錯誤:', err);
                 });
 
+                // 訂閱目前所選樓層平面圖雲端同步
+                subscribeFloorplanCloud(fpState.currentFloor);
+
             } catch (err) {
                 console.error('Firebase 初始化例外:', err);
                 isOfflineMode = true;
@@ -1964,6 +2763,10 @@ appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
             loadLocalFallback();
             loadLocalWhiteboard();
             setupWhiteboardEvents();
+            setupFloorplanEvents();
+            renderFpFloorButtons();
+            updateFpHeaderUI();
+            updateFpAlphaPreview();
 
             const dateInput = document.getElementById('workDate');
             dateInput.value = getTodayDateStr();
@@ -2013,6 +2816,20 @@ appId: "1:330897228974:web:8ecbab21e0e81e238a593f"
         window.toggleConfirmClearWb = toggleConfirmClearWb;
         window.executeClearWhiteboard = executeClearWhiteboard;
         window.downloadWhiteboardImage = downloadWhiteboardImage;
+        window.selectFloorplanFloor = selectFloorplanFloor;
+        window.triggerFloorplanUpload = triggerFloorplanUpload;
+        window.handleFloorplanImageUpload = handleFloorplanImageUpload;
+        window.setFpLineStyle = setFpLineStyle;
+        window.toggleFpEraser = toggleFpEraser;
+        window.setFpColor = setFpColor;
+        window.setFpOpacity = setFpOpacity;
+        window.setFpSize = setFpSize;
+        window.toggleFpPenOnly = toggleFpPenOnly;
+        window.undoFpStroke = undoFpStroke;
+        window.toggleConfirmClearFp = toggleConfirmClearFp;
+        window.executeClearFpStrokesOnly = executeClearFpStrokesOnly;
+        window.executeClearFpAll = executeClearFpAll;
+        window.downloadFloorplanImage = downloadFloorplanImage;
 
         // 啟動應用程式
         window.addEventListener('DOMContentLoaded', initApp);
