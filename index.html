@@ -2155,6 +2155,7 @@
 
         function loadLocalFallback() {
             try {
+                // 優先讀取永久儲存空間；若無則自動掃描並合併所有舊版快取，確保 100% 無損繼承
                 let raw = localStorage.getItem(PERMANENT_STORAGE_KEY);
                 if (!raw) {
                     for (const legacyKey of LEGACY_STORAGE_KEYS) {
@@ -2181,19 +2182,16 @@
                         if (parsed.selectedType && UNIT_TYPES.includes(parsed.selectedType)) {
                             appState.selectedType = parsed.selectedType;
                         }
-                        if (parsed.dataVersion === DATA_SCHEMA_VERSION) {
-                            if (parsed.baselines) appState.baselines = { ...DEFAULT_BASELINES, ...parsed.baselines };
-                            if (Array.isArray(parsed.records)) appState.records = parsed.records;
-                        } else {
-                            // 若為舊版初始結構，保留使用者自己新增的非 init_ 開頭紀錄，並合併最新基準值
-                            const userCustomRecords = Array.isArray(parsed.records)
-                                ? parsed.records.filter(r => r && r.id && !String(r.id).startsWith('init_'))
-                                : [];
-                            appState.dataVersion = DATA_SCHEMA_VERSION;
-                            appState.baselines = { ...DEFAULT_BASELINES };
-                            appState.records = [...DEFAULT_INITIAL_RECORDS, ...userCustomRecords];
-                            saveLocalFallback();
+                        // 完整繼承使用者先前的所有樓層基準值校正（僅針對新增樓層補預設值）
+                        if (parsed.baselines && typeof parsed.baselines === 'object') {
+                            appState.baselines = { ...DEFAULT_BASELINES, ...parsed.baselines };
                         }
+                        // 完整繼承使用者先前的所有施工明細紀錄，絕不清空覆蓋
+                        if (Array.isArray(parsed.records)) {
+                            appState.records = parsed.records;
+                        }
+                        appState.dataVersion = DATA_SCHEMA_VERSION;
+                        saveLocalFallback();
                     }
                 }
             } catch (e) {
@@ -3026,23 +3024,39 @@
                 const settingsRef = getSettingsDocRef();
                 const settingsSnap = await getDoc(settingsRef);
 
-                if (!settingsSnap.exists() || settingsSnap.data()?.dataVersion !== DATA_SCHEMA_VERSION) {
-                    await setDoc(settingsRef, {
-                        initialized: true,
-                        dataVersion: DATA_SCHEMA_VERSION,
-                        baselines: { ...DEFAULT_BASELINES },
-                        updatedAt: Date.now()
-                    });
+                // 僅在雲端資料庫完全空白（全新專案第一次建立）時才寫入初始數據；
+                // 若雲端已有既有資料，則 100% 無損繼承保留所有基準值與施工紀錄，絕不覆蓋刪除！
+                if (!settingsSnap.exists()) {
                     const recordsCol = getRecordsCollectionRef();
                     const existingSnap = await getDocs(recordsCol);
-                    const delPromises = [];
-                    existingSnap.forEach(d => delPromises.push(deleteDoc(doc(recordsCol, d.id))));
-                    await Promise.all(delPromises);
 
-                    const initPromises = DEFAULT_INITIAL_RECORDS.map(rec =>
-                        setDoc(doc(recordsCol, rec.id), rec)
-                    );
-                    await Promise.all(initPromises);
+                    if (existingSnap.empty) {
+                        await setDoc(settingsRef, {
+                            initialized: true,
+                            dataVersion: DATA_SCHEMA_VERSION,
+                            baselines: { ...appState.baselines },
+                            updatedAt: Date.now()
+                        });
+
+                        const initPromises = appState.records.map(rec =>
+                            setDoc(doc(recordsCol, rec.id), rec)
+                        );
+                        await Promise.all(initPromises);
+                    } else {
+                        // 雲端已有紀錄但缺少設定文件時，補建設定文件並保留現有本機/雲端基準值
+                        await setDoc(settingsRef, {
+                            initialized: true,
+                            dataVersion: DATA_SCHEMA_VERSION,
+                            baselines: { ...appState.baselines },
+                            updatedAt: Date.now()
+                        });
+                    }
+                } else if (settingsSnap.data()?.dataVersion !== DATA_SCHEMA_VERSION) {
+                    // 僅更新版本號標記，完整保留雲端既有的 baselines 與所有施工紀錄
+                    await setDoc(settingsRef, {
+                        dataVersion: DATA_SCHEMA_VERSION,
+                        updatedAt: Date.now()
+                    }, { merge: true });
                 }
 
                 onSnapshot(settingsRef, (docSnap) => {
