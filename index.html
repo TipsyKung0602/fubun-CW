@@ -59,21 +59,21 @@
                     <div class="bg-blue-600 p-2 rounded-xl shadow-inner">
                         <i class="fa-solid fa-building text-lg text-white"></i>
                     </div>
-                    <div>
-                        <h1 class="text-base sm:text-lg font-bold tracking-wide leading-tight">單元吊裝進度回報系統</h1>
-                        <p class="text-[11px] sm:text-xs text-slate-400">快速生成回報文字 • 日週月報 • 塗鴉白板</p>
+                <!-- 雲端連線狀態指示燈與看板收合按鈕 -->
+                <div class="flex items-center space-x-2">
+                    <div id="syncStatusBadge" class="flex items-center space-x-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+                        <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="syncStatusText" class="text-slate-300 font-medium">初始化連線中...</span>
                     </div>
-                </div>
-                
-                <!-- 雲端連線狀態指示燈 -->
-                <div id="syncStatusBadge" class="flex items-center space-x-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
-                    <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                    <span id="syncStatusText" class="text-slate-300 font-medium">初始化連線中...</span>
+                    <button type="button" id="toggleHeaderStatsBtn" onclick="toggleHeaderStats()" class="flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs font-semibold transition" title="暫時收縮或展開頂部統計看板，讓下方操作區更大">
+                        <i id="toggleHeaderStatsIcon" class="fa-solid fa-chevron-up"></i>
+                        <span id="toggleHeaderStatsLabel">收合看板</span>
+                    </button>
                 </div>
             </div>
 
             <!-- 第二排：五大核心數據總覽看板 (整棟累計 + 本日/昨日/本週/上週) -->
-            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+            <div id="headerStatsOverview" class="grid grid-cols-2 sm:grid-cols-6 gap-2 transition-all">
                 <!-- 整棟總累計 / 總數 (手機佔滿兩欄，桌面佔兩欄) -->
                 <div class="col-span-2 bg-slate-800/95 px-3 py-2 rounded-xl border border-slate-700/90 flex items-center justify-between">
                     <div>
@@ -709,24 +709,24 @@
             selectedFloor: '26F',
             selectedDirection: '南向',
             selectedType: 'P3',
+            headerCollapsed: false,
             baselines: { ...DEFAULT_BASELINES },
             records: [...DEFAULT_INITIAL_RECORDS]
         };
 
-        // Firebase 變數
+        // Firebase 雲端資料庫狀態與文件路徑輔助函式
+        const appId = typeof __app_id !== 'undefined' ? __app_id : CUSTOM_APP_ID;
         let db = null;
         let auth = null;
         let currentUser = null;
         let isOfflineMode = false;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : CUSTOM_APP_ID;
 
-        // 取得 Firestore 固定公開路徑
         function getSettingsDocRef() {
-            return doc(db, 'artifacts', appId, 'public', 'data', 'tracker_settings', 'global_config');
+            return doc(db, 'artifacts', appId, 'public', 'data', 'tracker_settings', 'main');
         }
 
         function getRecordsCollectionRef() {
-            return collection(db, 'artifacts', appId, 'public', 'data', 'tracker_records');
+            return collection(db, 'artifacts', appId, 'public', 'data', 'installation_records');
         }
 
         function getWhiteboardCollectionRef() {
@@ -737,10 +737,44 @@
             return doc(db, 'artifacts', appId, 'public', 'data', 'floorplan_sheets', floor);
         }
 
-        // =========================================================================
-        // 【線上同步塗鴉白板核心邏輯 (支援滑鼠、觸控與 Apple Pencil)】
-        // =========================================================================
-        const WB_LOCAL_STORAGE_KEY = 'unit_tracker_whiteboard_strokes';
+        // 主分頁切換邏輯 (吊裝進度回報 / 帷幕平面圖 / 共用塗鴉白板)
+        function switchMainTab(tabName) {
+            const panels = {
+                progress: document.getElementById('tabPanelProgress'),
+                floorplan: document.getElementById('tabPanelFloorplan'),
+                whiteboard: document.getElementById('tabPanelWhiteboard')
+            };
+            const buttons = {
+                progress: document.getElementById('tabBtnProgress'),
+                floorplan: document.getElementById('tabBtnFloorplan'),
+                whiteboard: document.getElementById('tabBtnWhiteboard')
+            };
+
+            const activeBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
+            const inactiveBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+
+            Object.keys(panels).forEach(key => {
+                if (panels[key]) {
+                    if (key === tabName) {
+                        panels[key].classList.remove('hidden');
+                    } else {
+                        panels[key].classList.add('hidden');
+                    }
+                }
+                if (buttons[key]) {
+                    buttons[key].className = (key === tabName) ? activeBtnClass : inactiveBtnClass;
+                }
+            });
+
+            if (tabName === 'whiteboard') {
+                requestAnimationFrame(() => resizeWhiteboardCanvas());
+            } else if (tabName === 'floorplan') {
+                requestAnimationFrame(() => resizeFloorplanCanvas());
+            }
+        }
+
+        // 共用塗鴉白板狀態與變數
+        const WB_LOCAL_STORAGE_KEY = 'unit_tracker_whiteboard_strokes_v1';
         let wbStrokes = [];
         let wbState = {
             color: '#1e293b',
@@ -761,40 +795,30 @@
                     : 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 transition flex items-center space-x-1';
                 btn.innerHTML = `<i class="fa-solid fa-pen-fancy ${wbState.penOnly ? 'text-amber-300' : 'text-blue-600'}"></i><span>僅限觸控筆：${wbState.penOnly ? '開' : '關'}</span>`;
             }
-            showToast(wbState.penOnly ? '已開啟「僅限觸控筆」，手掌靠在螢幕不會誤觸' : '已關閉僅限觸控筆，支援手指與觸控筆');
+            showToast(wbState.penOnly ? '已開啟「僅限觸控筆」防手掌誤觸模式' : '已關閉僅限觸控筆模式');
         }
 
-        function switchMainTab(tabName) {
-            const panelProgress = document.getElementById('tabPanelProgress');
-            const panelWhiteboard = document.getElementById('tabPanelWhiteboard');
-            const panelFloorplan = document.getElementById('tabPanelFloorplan');
-            const btnProgress = document.getElementById('tabBtnProgress');
-            const btnWhiteboard = document.getElementById('tabBtnWhiteboard');
-            const btnFloorplan = document.getElementById('tabBtnFloorplan');
+        // 切換頂部統計看板收縮/展開狀態
+        function toggleHeaderStats() {
+            appState.headerCollapsed = !appState.headerCollapsed;
+            applyHeaderCollapsedState();
+            saveLocalFallback();
+        }
 
-            const activeBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
-            const inactiveBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+        function applyHeaderCollapsedState() {
+            const overview = document.getElementById('headerStatsOverview');
+            const icon = document.getElementById('toggleHeaderStatsIcon');
+            const label = document.getElementById('toggleHeaderStatsLabel');
+            if (!overview) return;
 
-            panelProgress?.classList.add('hidden');
-            panelWhiteboard?.classList.add('hidden');
-            panelFloorplan?.classList.add('hidden');
-
-            if (btnProgress) btnProgress.className = inactiveBtnClass;
-            if (btnWhiteboard) btnWhiteboard.className = inactiveBtnClass;
-            if (btnFloorplan) btnFloorplan.className = inactiveBtnClass;
-
-            if (tabName === 'whiteboard') {
-                panelWhiteboard?.classList.remove('hidden');
-                if (btnWhiteboard) btnWhiteboard.className = activeBtnClass;
-                requestAnimationFrame(() => resizeWhiteboardCanvas());
-            } else if (tabName === 'floorplan') {
-                panelFloorplan?.classList.remove('hidden');
-                if (btnFloorplan) btnFloorplan.className = activeBtnClass;
-                renderFpFloorButtons();
-                requestAnimationFrame(() => resizeFloorplanCanvas());
+            if (appState.headerCollapsed) {
+                overview.classList.add('hidden');
+                if (icon) icon.className = 'fa-solid fa-chevron-down';
+                if (label) label.textContent = '展開看板';
             } else {
-                panelProgress?.classList.remove('hidden');
-                if (btnProgress) btnProgress.className = activeBtnClass;
+                overview.classList.remove('hidden');
+                if (icon) icon.className = 'fa-solid fa-chevron-up';
+                if (label) label.textContent = '收合看板';
             }
         }
 
@@ -2055,6 +2079,7 @@
                     selectedFloor: appState.selectedFloor,
                     selectedDirection: appState.selectedDirection,
                     selectedType: appState.selectedType,
+                    headerCollapsed: Boolean(appState.headerCollapsed),
                     baselines: appState.baselines,
                     records: appState.records,
                     updatedAt: Date.now()
@@ -2081,6 +2106,9 @@
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && typeof parsed === 'object') {
+                        if (typeof parsed.headerCollapsed === 'boolean') {
+                            appState.headerCollapsed = parsed.headerCollapsed;
+                        }
                         if (parsed.selectedFloor && FLOORS.includes(parsed.selectedFloor)) {
                             appState.selectedFloor = parsed.selectedFloor;
                         }
@@ -3012,6 +3040,7 @@
         // 初始化應用程式
         async function initApp() {
             loadLocalFallback();
+            applyHeaderCollapsedState();
             loadLocalWhiteboard();
             await initFloorplanPermanentStorage();
             setupWhiteboardEvents();
@@ -3085,6 +3114,7 @@
         window.exportAllFloorplansBackup = exportAllFloorplansBackup;
         window.triggerImportAllFloorplans = triggerImportAllFloorplans;
         window.handleImportAllFloorplans = handleImportAllFloorplans;
+        window.toggleHeaderStats = toggleHeaderStats;
 
         // 啟動應用程式
         window.addEventListener('DOMContentLoaded', initApp);
