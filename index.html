@@ -52,20 +52,22 @@
 
     <!-- 頂部導覽列與總計儀表板 -->
     <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
-        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-col gap-3">
+        <div id="headerTopBar" class="max-w-5xl mx-auto px-4 py-3 flex flex-col gap-3 transition-all">
             <!-- 第一排：標題與連線狀態 -->
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center space-x-2.5">
-                    <div class="bg-blue-600 p-2 rounded-xl shadow-inner">
-                        <i class="fa-solid fa-building text-lg text-white"></i>
+                <div id="headerBrandGroup" class="flex items-center space-x-2.5 transition-all">
+                    <div id="headerBrandIconBox" class="bg-blue-600 p-2 rounded-xl shadow-inner transition-all">
+                        <i id="headerBrandIcon" class="fa-solid fa-building text-lg text-white"></i>
                     </div>
+                    <span id="headerBrandTitle" class="text-sm sm:text-base font-bold tracking-wide text-slate-100">帷幕單元吊裝系統</span>
+                </div>
                 <!-- 雲端連線狀態指示燈與看板收合按鈕 -->
                 <div class="flex items-center space-x-2">
-                    <div id="syncStatusBadge" class="flex items-center space-x-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+                    <div id="syncStatusBadge" class="flex items-center space-x-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs transition-all">
                         <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                         <span id="syncStatusText" class="text-slate-300 font-medium">初始化連線中...</span>
                     </div>
-                    <button type="button" id="toggleHeaderStatsBtn" onclick="toggleHeaderStats()" class="flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs font-semibold transition" title="暫時收縮或展開頂部統計看板，讓下方操作區更大">
+                    <button type="button" id="toggleHeaderStatsBtn" onclick="toggleHeaderStats()" class="flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs font-semibold transition-all" title="暫時收縮或展開頂部統計看板，讓下方操作區更大">
                         <i id="toggleHeaderStatsIcon" class="fa-solid fa-chevron-up"></i>
                         <span id="toggleHeaderStatsLabel">收合看板</span>
                     </button>
@@ -113,7 +115,7 @@
 
         <!-- 分頁切換列：吊裝進度回報 vs 帷幕平面圖 vs 共用塗鴉白板 -->
         <div class="bg-slate-800 border-t border-slate-700/80">
-            <div class="max-w-5xl mx-auto px-4 flex flex-wrap gap-2 py-2">
+            <div id="mainTabBarContainer" class="max-w-5xl mx-auto px-4 flex flex-wrap gap-2 py-2 transition-all">
                 <button type="button" id="tabBtnProgress" onclick="switchMainTab('progress')" class="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2">
                     <i class="fa-solid fa-clipboard-check"></i>
                     <span>吊裝進度回報</span>
@@ -738,20 +740,41 @@
         }
 
         // 主分頁切換邏輯 (吊裝進度回報 / 帷幕平面圖 / 共用塗鴉白板)
-        function switchMainTab(tabName) {
-            const panels = {
-                progress: document.getElementById('tabPanelProgress'),
-                floorplan: document.getElementById('tabPanelFloorplan'),
-                whiteboard: document.getElementById('tabPanelWhiteboard')
-            };
+        let currentActiveMainTab = 'progress';
+
+        function getTabButtonClass(isActive, isCompact) {
+            if (isCompact) {
+                return isActive
+                    ? 'flex-1 sm:flex-initial px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-bold bg-blue-600 text-white shadow-xs transition flex items-center justify-center space-x-1'
+                    : 'flex-1 sm:flex-initial px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-1';
+            }
+            return isActive
+                ? 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2'
+                : 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+        }
+
+        function updateTabButtonsStyle() {
             const buttons = {
                 progress: document.getElementById('tabBtnProgress'),
                 floorplan: document.getElementById('tabBtnFloorplan'),
                 whiteboard: document.getElementById('tabBtnWhiteboard')
             };
+            const isCompact = Boolean(appState.headerCollapsed);
 
-            const activeBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-600 text-white shadow-sm transition flex items-center justify-center space-x-2';
-            const inactiveBtnClass = 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-700/70 text-slate-300 hover:bg-slate-700 hover:text-white transition flex items-center justify-center space-x-2';
+            Object.keys(buttons).forEach(key => {
+                if (buttons[key]) {
+                    buttons[key].className = getTabButtonClass(key === currentActiveMainTab, isCompact);
+                }
+            });
+        }
+
+        function switchMainTab(tabName) {
+            currentActiveMainTab = tabName;
+            const panels = {
+                progress: document.getElementById('tabPanelProgress'),
+                floorplan: document.getElementById('tabPanelFloorplan'),
+                whiteboard: document.getElementById('tabPanelWhiteboard')
+            };
 
             Object.keys(panels).forEach(key => {
                 if (panels[key]) {
@@ -761,10 +784,9 @@
                         panels[key].classList.add('hidden');
                     }
                 }
-                if (buttons[key]) {
-                    buttons[key].className = (key === tabName) ? activeBtnClass : inactiveBtnClass;
-                }
             });
+
+            updateTabButtonsStyle();
 
             if (tabName === 'whiteboard') {
                 requestAnimationFrame(() => resizeWhiteboardCanvas());
@@ -809,16 +831,57 @@
             const overview = document.getElementById('headerStatsOverview');
             const icon = document.getElementById('toggleHeaderStatsIcon');
             const label = document.getElementById('toggleHeaderStatsLabel');
+            const topBar = document.getElementById('headerTopBar');
+            const brandIconBox = document.getElementById('headerBrandIconBox');
+            const brandIcon = document.getElementById('headerBrandIcon');
+            const brandTitle = document.getElementById('headerBrandTitle');
+            const syncBadge = document.getElementById('syncStatusBadge');
+            const toggleBtn = document.getElementById('toggleHeaderStatsBtn');
+            const tabContainer = document.getElementById('mainTabBarContainer');
+            const fpBadge = document.getElementById('fpFloorBadge');
+            const wbBadge = document.getElementById('wbStrokeBadge');
+
             if (!overview) return;
 
             if (appState.headerCollapsed) {
                 overview.classList.add('hidden');
                 if (icon) icon.className = 'fa-solid fa-chevron-down';
                 if (label) label.textContent = '展開看板';
+
+                // 頂部標題與分頁按鈕同步縮小約 50%
+                if (topBar) topBar.className = 'max-w-5xl mx-auto px-3 py-1 flex flex-col gap-1 transition-all';
+                if (brandIconBox) brandIconBox.className = 'bg-blue-600 p-1 rounded-md shadow-inner transition-all';
+                if (brandIcon) brandIcon.className = 'fa-solid fa-building text-xs text-white';
+                if (brandTitle) brandTitle.className = 'text-xs font-bold tracking-wide text-slate-100';
+                if (syncBadge) syncBadge.className = 'flex items-center space-x-1 bg-slate-800 px-2 py-0.5 rounded-md border border-slate-700 text-[10px] transition-all';
+                if (toggleBtn) toggleBtn.className = 'flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 px-2 py-0.5 rounded-md border border-slate-700 text-[10px] font-semibold transition-all';
+                if (tabContainer) tabContainer.className = 'max-w-5xl mx-auto px-3 flex flex-wrap gap-1 py-1 transition-all';
+                if (fpBadge) fpBadge.className = 'ml-1 text-[9px] bg-slate-900/70 text-emerald-300 px-1 py-0 rounded-full';
+                if (wbBadge) wbBadge.className = 'ml-1 text-[9px] bg-slate-900/70 text-amber-300 px-1 py-0 rounded-full';
             } else {
                 overview.classList.remove('hidden');
                 if (icon) icon.className = 'fa-solid fa-chevron-up';
                 if (label) label.textContent = '收合看板';
+
+                // 恢復原本標準尺寸
+                if (topBar) topBar.className = 'max-w-5xl mx-auto px-4 py-3 flex flex-col gap-3 transition-all';
+                if (brandIconBox) brandIconBox.className = 'bg-blue-600 p-2 rounded-xl shadow-inner transition-all';
+                if (brandIcon) brandIcon.className = 'fa-solid fa-building text-lg text-white';
+                if (brandTitle) brandTitle.className = 'text-sm sm:text-base font-bold tracking-wide text-slate-100';
+                if (syncBadge) syncBadge.className = 'flex items-center space-x-1.5 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 text-xs transition-all';
+                if (toggleBtn) toggleBtn.className = 'flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 px-2.5 py-1.5 rounded-xl border border-slate-700 text-xs font-semibold transition-all';
+                if (tabContainer) tabContainer.className = 'max-w-5xl mx-auto px-4 flex flex-wrap gap-2 py-2 transition-all';
+                if (fpBadge) fpBadge.className = 'ml-1.5 text-[10px] bg-slate-900/70 text-emerald-300 px-1.5 py-0.5 rounded-full';
+                if (wbBadge) wbBadge.className = 'ml-1.5 text-[10px] bg-slate-900/70 text-amber-300 px-1.5 py-0.5 rounded-full';
+            }
+
+            updateTabButtonsStyle();
+
+            // 若目前在平面圖或白板分頁，重新計算畫布高度以填滿釋放出的空間
+            if (currentActiveMainTab === 'floorplan') {
+                requestAnimationFrame(() => resizeFloorplanCanvas());
+            } else if (currentActiveMainTab === 'whiteboard') {
+                requestAnimationFrame(() => resizeWhiteboardCanvas());
             }
         }
 
